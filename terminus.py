@@ -6,7 +6,7 @@ their answer if it is sure, and otherwise Claude writes one. The fleet is plain 
 The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
 You are the Mule, a stranger who whispers and tampers with the power. Surprise the Plan often enough
 and Seldon's recording in the Vault is wrong. At the end, Claude writes the history of the run.
-The page is game.html: scene.js draws the town, sound.js makes the sound, game.js replays each turn.
+The page is game.html: scene.js draws the town in 3D, sound.js makes the sound, game.js replays each turn.
 """
 import asyncio
 import json
@@ -25,6 +25,8 @@ PORT = 8010
 PAGES = {"/": ("game.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
          "/sound.js": ("sound.js", "text/javascript"), "/game.js": ("game.js", "text/javascript")}
 MODEL = "claude-haiku-5-5"
+ASSETS = {f"/{path.relative_to(HERE).as_posix()}": path for path in (HERE / "assets").rglob("*") if path.is_file()}
+KINDS = {".js": "text/javascript", ".png": "image/png", ".gltf": "model/gltf+json"}
 PLAN_MODEL = "d3:2b"
 SURE = 0.6  # d3 answers for Pirenne and Mallow only when at least this sure
 SURPRISE = 0.25  # an action the Plan gave less than this surprises it
@@ -545,16 +547,22 @@ class Handler(BaseHTTPRequestHandler):
     world = None
 
     def reply(self, status, body, kind="application/json"):
-        self.send_response(status)
-        self.send_header("Content-Type", f"{kind}; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", f"{kind}; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            pass  # the page was closed or refreshed before it got the answer
 
     def do_GET(self):
         if self.path in PAGES:
             name, kind = PAGES[self.path]
             self.reply(200, (HERE / name).read_bytes(), kind)
+        elif self.path in ASSETS:  # the 3D models and three.js
+            path = ASSETS[self.path]
+            self.reply(200, path.read_bytes(), KINDS.get(path.suffix, "application/octet-stream"))
         elif self.path == "/state":
             self.reply(200, json.dumps(self.world.snapshot()).encode())
         else:

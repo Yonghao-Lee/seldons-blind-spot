@@ -11,6 +11,8 @@ h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--display);font-weight:600;line-hei
 button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:6px;padding:9px 16px}
 button:hover:not(:disabled){border-color:var(--gold)}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 button.main{background:var(--gold);color:#241800;border-color:var(--gold);font-weight:600}
+#scene{touch-action:none}#loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--ink);font:26px var(--display);z-index:5}
+#tags div{position:fixed;left:0;top:0;pointer-events:none;white-space:nowrap;will-change:transform;transition:opacity .25s;opacity:0}#tags .tag{font:600 15px var(--body);background:#07121bd9;padding:2px 12px 4px;border-radius:5px;border-bottom:4px solid var(--c)}#tags .tag.on{background:var(--c);color:#07121b}#tags .tag.dots::after{content:" …"}#tags .place{font:600 15px var(--display);color:#fff;text-shadow:0 1px 3px #000,0 0 12px #000}.cinema #tags{opacity:0}
 #hud{position:fixed;inset:0 0 auto;display:flex;gap:26px;align-items:center;padding:14px 22px 34px;background:linear-gradient(#040b12d9,#040b1200)}
 #hud h1{font-size:22px}#hud .stat{font-weight:600;white-space:nowrap}#hud .stat span{color:var(--soft);font-weight:400;margin-right:6px}
 #power-state{color:var(--gold)}.off #power-state{color:var(--red)}
@@ -40,6 +42,7 @@ button.main{background:var(--gold);color:#241800;border-color:var(--gold);font-w
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <canvas id="scene" role="img" aria-label="The town of Terminus: city hall, the plaza and the spaceport"></canvas>
+<div id="tags" aria-hidden="true"></div><p id="loading">Building Terminus…</p>
 <div class="bars top"></div><div class="bars low"></div>
 <header id="hud"><h1>Terminus</h1><div class="stat"><span>Turn</span><b id="turn">0</b></div><div class="stat"><span>Power</span><b id="power-state">on</b></div>
 <div id="track"><span id="fleet-state"></span><div id="rail"><i></i></div></div><div class="stat"><span>Plan surprised</span><b id="score">0</b></div>
@@ -56,5 +59,7 @@ button.main{background:var(--gold);color:#241800;border-color:var(--gold);font-w
 <p>A war fleet from Anacreon lands in eight turns. Its envoy, Rodric, wants surrender. Mayor Hardin wants a way out. Both are hiding something.</p>
 <p>Long ago, Hari Seldon wrote a Plan that predicts what people will do. It never predicted you. You are the Mule.</p><div id="goals"></div><button class="main" id="begin">Begin</button></div></section>
 <section class="screen" id="end" hidden><div><h2></h2><p id="how"></p><p id="history"></p><p id="result"></p><div class="row"><button class="main" id="new">New game</button><button id="stay">Look at the town</button></div></div></section>
-<script src="/scene.js"></script><script src="/sound.js"></script><script src="/game.js"></script>
+<script src="/sound.js"></script><script type="importmap">{"imports": {"three": "/assets/three/three.module.js"}}</script>
+<script>addEventListener("error", e => { const l = $loading(); if (l) l.textContent = "The town could not be drawn. This game needs a browser with WebGL 2."; }, true); const $loading = () => document.getElementById("loading"); addEventListener("unhandledrejection", () => { const l = $loading(); if (l) l.textContent = "The town could not be drawn. This game needs a browser with WebGL 2."; });</script>
+<script type="module" src="/scene.js"></script>
 </body></html>

@@ -1,0 +1,5 @@
+3D models: KayKit by Kay Lousberg, www.kaylousberg.com, under Creative Commons Zero (CC0).
+  people/ Adventurers Character Pack 1.0 (only the animations the game uses were kept)
+  space/  Space Base Bits 1.0
+  city/   City Builder Bits 1.0
+three/ is three.js 0.188.0, under the MIT License (three/LICENSE).

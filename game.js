@@ -38,12 +38,12 @@ async function play(e) {
     else if (text.includes("switches")) { Scene.overview(); await pause(300); e.state.power ? Sound.powerOn() : Sound.powerOff(); await pause(2600); }
   }
   else if (cause === "surprise") { Sound.surprise(); Scene.shake(6); $("surprise").querySelector("p").textContent = words(text.replace(/^[^:]*: /, "")); $("surprise").hidden = false; await pause(2300); $("surprise").hidden = true; }
-  else if (cause === "vault") { Scene.look(Scene.VAULT, .82, .1); await pause(900); Scene.vault(text.includes("wrong") ? "wrong" : "right"); Sound.vault(); if (text.includes("wrong")) setTimeout(Sound.surprise, 1800); await caption(text, 9500); }
-  else if (cause === "ending") { const kind = world.outcome; Scene.end(kind); if (kind === "fallen") { Scene.look(1700, .7, .06); Sound.crash(); } else { Scene.look(Scene.MID, .62, .06); Sound.triumph(); } await caption(kind === "peace" ? "A treaty is signed. Terminus is at peace." : text, 6500); }
-  else if (cause === "fleet") { Scene.look(1700, .72, .14); Sound.omen(); await caption(text, 4200); }
-  else if (cause === "story" || cause === "start") { const place = /Empire/.test(text) ? "city hall" : /coded order/.test(text) ? "spaceport" : null; place ? Scene.look(place, .95, .03) : Scene.overview(); if (cause === "story") Sound.omen(); await caption(text, 4600); }
+  else if (cause === "vault") { Scene.shot("vault"); await pause(900); Scene.vault(text.includes("wrong") ? "wrong" : "right"); Sound.vault(); if (text.includes("wrong")) setTimeout(Sound.surprise, 1800); await caption(text, 9500); }
+  else if (cause === "ending") { const kind = world.outcome; Scene.end(kind); if (kind === "fallen") { Scene.shot("landing"); Sound.crash(); } else { Scene.overview(); Sound.triumph(); } await caption(kind === "peace" ? "A treaty is signed. Terminus is at peace." : text, 6500); }
+  else if (cause === "fleet") { Scene.shot(text.includes("lands") ? "landing" : "fleet"); Sound.omen(); await caption(text, 4200); }
+  else if (cause === "story" || cause === "start") { const place = /Empire/.test(text) ? "city hall" : /coded order/.test(text) ? "spaceport" : null; place ? Scene.shot(place) : Scene.overview(); if (cause === "story") Sound.omen(); await caption(text, 4600); }
   else if (text.includes(" walks from ")) { if (world.minds[who]) { Scene.focus(who); await pause(3000); } }
-  else if (text.includes("signals the fleet")) { const order = text.match(/: (\w+)/)[1]; Scene.look(2600, .7, .12); Scene.signal(order); Sound.signal(); await caption(text, 3400); }
+  else if (text.includes("signals the fleet")) { const order = text.match(/: (\w+)/)[1]; Scene.shot("signal"); Scene.signal(order); Sound.signal(); await caption(text, 3400); }
 }
 async function replay() {
   if (playing) return; playing = true;
