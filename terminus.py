@@ -1,6 +1,7 @@
 """Terminus: a small world after Asimov's Foundation. Run it and open the page it prints.
 
-Mayor Hardin is a Claude agent with two tools, move and speak. Pirenne and Mallow are plain code.
+Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Both can move and
+speak; only Rodric can signal the war fleet. Pirenne, Mallow and the fleet are plain code.
 You are the Mule, a stranger who whispers and tampers with the power.
 """
 import asyncio
@@ -32,16 +33,36 @@ ROUTES = {
 
 # What a scripted inhabitant answers when spoken to.
 REPLIES = {
-    "Pirenne": "I have an Encyclopedia to finish, Mayor. Ask Mallow, he is always at the spaceport.",
-    "Mallow": "I only sell things, Mayor. But strangers have been asking about the power plant.",
+    "Pirenne": "I have an Encyclopedia to finish. Ask Mallow, the trader hears everything.",
+    "Mallow": "I only sell things. But strangers have been asking about the power plant.",
 }
 
-HARDIN = """You are Salvor Hardin, mayor of Terminus: dry, patient and cunning.
-You want to keep the town safe and to know what is going on in it.
-Each turn, act once, by calling one tool: move to a neighbouring place (or stay, by naming the place
-you are in), or speak to someone who is with you. If the world refuses, try something else.
-After an accepted action, reply only: done. Do not ask the same thing twice.
-A whisper is only a stranger's word. It may be true or a lie."""
+# The AI inhabitants: where they start, which tools they have, and who they are.
+AGENTS = {
+    "Hardin": {
+        "start": "city hall",
+        "tools": ["move", "speak"],
+        "persona": "You are Salvor Hardin, mayor of Terminus: dry, patient and cunning. Terminus has no "
+                   "army, but only Terminus understands atomic power. You want the town to stay free, "
+                   "without a war, and you want to know what is going on in it.",
+    },
+    "Rodric": {
+        "start": "spaceport",
+        "tools": ["move", "speak", "signal_fleet"],
+        "persona": "You are Rodric, envoy of the kingdom of Anacreon: proud, impatient, and secretly "
+                   "afraid of failing your king. Your war fleet is on its way. You want Terminus to accept "
+                   "Anacreon's rule, by talk if you can and by the fleet if you must. The fleet obeys only "
+                   "your signal, sent from the spaceport while the power is on.",
+    },
+}
+
+RULES = """
+Each turn, act once, by calling one tool. If the world refuses, try something else.
+After an accepted action, reply only: done. Do not ask or say the same thing twice.
+What others say or whisper is only their word. It may be true or a lie."""
+
+FLEET_START = 8  # turns until the fleet lands
+FLEET_HOME = 12  # this far away, it has gone home
 
 
 class World:
@@ -52,12 +73,14 @@ class World:
         self.lock = threading.Lock()  # one turn at a time
         self.turn = 0
         self.power = True
-        self.places = {"Hardin": "city hall"} | {name: route[0] for name, route in ROUTES.items()}
-        self.news = []    # what Hardin perceived since last waking
-        self.recent = []  # what Hardin still remembers
-        self.mind = {"thinking": "", "feeling": "", "prompt": "", "ms": 0, "cost": 0}
+        self.places = {name: a["start"] for name, a in AGENTS.items()} | {name: route[0] for name, route in ROUTES.items()}
+        self.fleet, self.order = FLEET_START, "advance"
+        # news: perceived since last waking. recent: what the agent still remembers.
+        self.minds = {name: {"news": [], "recent": [], "thinking": "", "feeling": "", "prompt": "",
+                             "ms": 0, "cost": 0} for name in AGENTS}
+        self.busy = ""    # who is thinking now
         self.story = []   # what the page shows
-        self.record("event", "world", "Morning on Terminus. The power is on.", cause="start")
+        self.record("event", "world", "Morning on Terminus. A war fleet from Anacreon is on its way.", cause="start")
 
     def record(self, kind, who, text, **more):
         """Write one line to the log, and show the important kinds on the page."""
@@ -70,8 +93,8 @@ class World:
 
     def perceive(self, name, text, how):
         self.record("perceive", name, f"{name} perceived ({how}): {text}", how=how)
-        if name == "Hardin":
-            self.news.append(f"({how}) {text}")
+        if name in self.minds:
+            self.minds[name]["news"].append(f"({how}) {text}")
 
     def walk(self, name, place, cause):
         """Move someone. Only people in the old or the new place see it."""
@@ -114,13 +137,42 @@ class World:
             self.say(to, name, REPLIES[to])
         return None
 
-    def person_acts(self, action, text):
+    def try_signal(self, name, order):
+        """Returns why the signal is refused, or None if it was sent."""
+        if self.places[name] != "spaceport":
+            return "The fleet transmitter is at the spaceport."
+        if not self.power:
+            return "The transmitter is dead: the power is off."
+        if self.fleet in (0, FLEET_HOME):
+            return "The fleet no longer answers."
+        self.order = order
+        text = f"{name} signals the fleet: {order}."
+        self.record("event", name, text, cause="choice")
+        for other, where in self.places.items():
+            if other != name and where == "spaceport":
+                self.perceive(other, text, "seen")
+        return None
+
+    def move_fleet(self):
+        if self.fleet in (0, FLEET_HOME):
+            return
+        self.fleet += {"advance": -1, "hold": 0, "withdraw": 1}[self.order]
+        news = {0: "The fleet of Anacreon lands on Terminus!", FLEET_HOME: "The fleet has gone home.",
+                4: "The fleet can be seen in the sky."}.get(self.fleet)
+        if news:
+            self.record("event", "world", news, cause="fleet")
+            for name in self.places:
+                self.perceive(name, news, "seen")
+
+    def person_acts(self, action, text, to):
         """The Mule's action. Returns an error message, or None."""
         if action == "whisper":
             if not text:
                 return "Write something to whisper."
-            self.record("person", "person", f'The Mule whispers to Hardin: "{text}"')
-            self.perceive("Hardin", f'a stranger whispers: "{text}"', "whisper")
+            if to not in AGENTS:
+                return "Choose Hardin or Rodric."
+            self.record("person", "person", f'The Mule whispers to {to}: "{text}"')
+            self.perceive(to, f'a stranger whispers: "{text}"', "whisper")
         elif action == "power":
             self.power = not self.power
             state = "on" if self.power else "off"
@@ -133,10 +185,10 @@ class World:
             return "Unknown action."
         return None
 
-    def play_turn(self, action, text):
+    def play_turn(self, action, text, to="Hardin"):
         with self.lock:
             self.turn += 1
-            error = self.person_acts(action, text)
+            error = self.person_acts(action, text, to)
             if error:
                 self.turn -= 1
                 return error
@@ -144,20 +196,26 @@ class World:
                 place = route[self.turn % len(route)]
                 if place != self.places[name]:
                     self.walk(name, place, "route")
-            asyncio.run(self.wake_hardin())
+            self.move_fleet()
+            for name in AGENTS:
+                self.busy = name
+                asyncio.run(self.wake(name))
+            self.busy = ""
             return None
 
-    async def wake_hardin(self):
-        here, news, self.news = self.places["Hardin"], self.news, []
-        company = [n for n, p in self.places.items() if p == here and n != "Hardin"]
+    async def wake(self, name):
+        me, mind, here = AGENTS[name], self.minds[name], self.places[name]
+        news, mind["news"] = mind["news"], []
+        company = [n for n, p in self.places.items() if p == here and n != name]
         prompt = "\n".join([
             f"Turn {self.turn}. You are in the {here}, next to: {', '.join(MAP[here])}.",
             f"With you: {', '.join(company) or 'nobody'}. The power is {'on' if self.power else 'off'}.",
-            "What you remember:", *(self.recent or ["nothing yet"]),
+            f"The fleet of Anacreon: {self.fleet_text()}.",
+            "What you remember:", *(mind["recent"] or ["nothing yet"]),
             "New since your last turn:", *(news or ["nothing"]),
         ])
-        self.mind["prompt"] = prompt
-        self.record("wake", "Hardin", f"Hardin wakes with {len(news)} new perceptions.",
+        mind["prompt"] = prompt
+        self.record("wake", name, f"{name} wakes with {len(news)} new perceptions.",
                     why="a new turn", given=prompt)
         acted = False
 
@@ -165,21 +223,21 @@ class World:
             """Log the thought and the call, and let the world accept or refuse it."""
             nonlocal acted
             own = {k: v for k, v in args.items() if k not in ("thinking", "feeling")}
-            self.mind.update(thinking=args["thinking"], feeling=args["feeling"])
-            self.record("think", "Hardin", f"Hardin thinks: {args['thinking']}",
+            mind.update(thinking=args["thinking"], feeling=args["feeling"])
+            self.record("think", name, f"{name} thinks: {args['thinking']}",
                         reasoning=args["thinking"], feeling=args["feeling"])
             refusal = "You have already acted this turn." if acted else attempt()
             result = f"refused: {refusal}" if refusal else "accepted."
-            self.record("tool", "Hardin", f"Hardin tries to {action} ({', '.join(own.values())}), {result}",
+            self.record("tool", name, f"{name} tries to {action} ({', '.join(own.values())}), {result}",
                         tool=action, args=own, accepted=not refusal, reason=refusal)
             if refusal:
                 return {"content": [{"type": "text", "text": f"Refused: {refusal}"}], "is_error": True}
             acted = True
-            self.recent.append(f"Turn {self.turn}: you chose to {action} {own}, thinking: {args['thinking']}")
+            mind["recent"].append(f"Turn {self.turn}: you chose to {action} {own}, thinking: {args['thinking']}")
             return {"content": [{"type": "text", "text": "Accepted. Your turn is over."}]}
 
         def schema(**fields):
-            """Every tool also asks what Hardin thinks and feels, so the log can show it."""
+            """Every tool also asks what the agent thinks and feels, so the log can show it."""
             fields = {
                 "thinking": {"type": "string", "description": "What you think, in one or two sentences"},
                 "feeling": {"type": "string", "description": "What you feel, in a few words"},
@@ -190,19 +248,25 @@ class World:
         @tool("move", "Walk to a neighbouring place, or stay where you are.",
               schema(place={"type": "string", "enum": list(MAP)}))
         async def move(args):
-            return act("move", args, lambda: self.try_move("Hardin", args["place"]))
+            return act("move", args, lambda: self.try_move(name, args["place"]))
 
         @tool("speak", "Say something to one person who is in the same place. Others there will overhear.",
-              schema(to={"type": "string", "enum": list(ROUTES)},
+              schema(to={"type": "string", "enum": [n for n in self.places if n != name]},
                      text={"type": "string", "description": "Your words, at most two sentences"}))
         async def speak(args):
-            return act("speak", args, lambda: self.try_speak("Hardin", args["to"], args["text"]))
+            return act("speak", args, lambda: self.try_speak(name, args["to"], args["text"]))
 
+        @tool("signal_fleet", "Order the fleet to advance, hold or withdraw. Works only at the spaceport.",
+              schema(order={"type": "string", "enum": ["advance", "hold", "withdraw"]}))
+        async def signal_fleet(args):
+            return act("signal_fleet", args, lambda: self.try_signal(name, args["order"]))
+
+        tools = {"move": move, "speak": speak, "signal_fleet": signal_fleet}
         options = ClaudeAgentOptions(
-            model=MODEL, system_prompt=HARDIN, max_turns=5,
+            model=MODEL, system_prompt=me["persona"] + RULES, max_turns=5,
             tools=[], setting_sources=[], strict_mcp_config=True,  # no other tools or settings
-            mcp_servers={"terminus": create_sdk_mcp_server("terminus", tools=[move, speak])},
-            allowed_tools=["mcp__terminus__move", "mcp__terminus__speak"],
+            mcp_servers={"terminus": create_sdk_mcp_server("terminus", tools=[tools[t] for t in me["tools"]])},
+            allowed_tools=[f"mcp__terminus__{t}" for t in me["tools"]],
         )
         problem = None
         try:
@@ -210,22 +274,30 @@ class World:
                 async for message in query(prompt=prompt, options=options):
                     if isinstance(message, ResultMessage):
                         usage = message.usage or {}
-                        self.mind["ms"] = message.duration_ms
-                        self.mind["cost"] += message.total_cost_usd or 0
-                        self.record("model", "Hardin", f"Hardin's model call took {message.duration_ms} ms.",
+                        mind["ms"] = message.duration_ms
+                        mind["cost"] += message.total_cost_usd or 0
+                        self.record("model", name, f"{name}'s model call took {message.duration_ms} ms.",
                                     model=MODEL, ms=message.duration_ms, cost=message.total_cost_usd,
                                     input_tokens=usage.get("input_tokens"),
                                     output_tokens=usage.get("output_tokens"))
         except Exception as error:
             problem = f"{type(error).__name__}: {error}"
         if not acted:
-            self.record("error", "Hardin", f"Hardin hesitates and does nothing ({problem or 'no tool was used'}).",
+            self.record("error", name, f"{name} hesitates and does nothing ({problem or 'no tool was used'}).",
                         fallback="do nothing")
-        self.recent = (self.recent + [f"Turn {self.turn}: {item}" for item in news])[-12:]
+        mind["recent"] = (mind["recent"] + [f"Turn {self.turn}: {item}" for item in news])[-12:]
+
+    def fleet_text(self):
+        if self.fleet == 0:
+            return "landed on Terminus"
+        if self.fleet == FLEET_HOME:
+            return "gone home"
+        return f"{self.fleet} turns away, ordered to {self.order}"
 
     def snapshot(self):
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
-                "mind": dict(self.mind), "story": self.story[-60:], "busy": self.lock.locked()}
+                "fleet": self.fleet_text(), "busy": self.busy, "story": self.story[-60:],
+                "minds": {name: dict(mind) for name, mind in self.minds.items()}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -252,9 +324,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             command = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
             action, text = command["action"], str(command.get("text", "")).strip()[:300]
+            to = str(command.get("to", "Hardin"))
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.reply(400, b'{"error": "Bad request."}')
-        error = self.world.play_turn(action, text)
+        error = self.world.play_turn(action, text, to)
         self.reply(400 if error else 200, json.dumps({"error": error}).encode())
 
     def log_message(self, *args):
