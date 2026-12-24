@@ -1,6 +1,8 @@
-# Terminus
+# Seldon's Blind Spot
 
-A small world of AI characters, after Isaac Asimov's *Foundation*, played in the browser and drawn like a 1950s science-fiction cover.
+*The Plan predicts everyone. Except you.*
+
+A 3D browser game with AI characters, set in the town of Terminus from Isaac Asimov's *Foundation* and drawn like a 1950s science-fiction cover.
 
 ![The Plan predicts what Rodric will do](docs/plan.png)
 
@@ -44,4 +46,4 @@ Drag to move the camera, right-drag to turn it and scroll to zoom. Click a chara
 - `sound.js`: music and sounds, made in the browser
 - `assets/`: three.js (MIT) and the KayKit models (CC0), listed in `assets/CREDITS.txt`
 
-Made for Lab 10 of a university course on programming with coding agents, together with Claude Code. This is a fan project, not connected to Asimov's estate or publishers.
+Made by Yonghao Lee, with Claude Code. This is a fan project, not connected to Asimov's estate or publishers.
