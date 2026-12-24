@@ -1,7 +1,8 @@
 """Terminus: a small world after Asimov's Foundation. Run it and open the page it prints.
 
 Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Both can move,
-speak and make a treaty; only Rodric can signal the war fleet. Pirenne, Mallow and the fleet are plain code.
+speak and make a treaty; only Rodric can signal the war fleet. Pirenne and Mallow walk by plain code; when spoken to, d3 picks
+their answer if it is sure, and otherwise Claude writes one. The fleet is plain code.
 The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
 You are the Mule, a stranger who whispers and tampers with the power.
 """
@@ -14,12 +15,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import ollama
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool
+from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock,
+                              create_sdk_mcp_server, query, tool)
 
 HERE = Path(__file__).parent
 PORT = 8010
 MODEL = "claude-haiku-5-5"
 PLAN_MODEL = "d3:2b"
+SURE = 0.6  # d3 answers for Pirenne and Mallow only when at least this sure
 SURPRISE = 0.25  # an action the Plan gave less than this surprises it
 
 # Which places are next to each other.
@@ -35,10 +38,32 @@ ROUTES = {
     "Mallow": ["spaceport", "spaceport", "plaza", "plaza"],
 }
 
-# What a scripted inhabitant answers when spoken to.
+# Who Pirenne and Mallow are, for the models that answer for them.
+MINOR = {
+    "Pirenne": "Pirenne, the proud old scholar who runs the Encyclopedia on Terminus and trusts the Emperor",
+    "Mallow": "Mallow, a sly trader on Terminus who hears everything and likes to be paid",
+}
+
+# What they know. Each fact is told in these words at most once.
 REPLIES = {
-    "Pirenne": "I have an Encyclopedia to finish. Ask Mallow, the trader hears everything.",
-    "Mallow": "I only sell things. But strangers have been asking about the power plant.",
+    "Pirenne": [
+        "I have an Encyclopedia to finish. The Emperor protects us, so ask Mallow if you want gossip.",
+        "Very well. The Emperor's last letter is two years old. I have told nobody.",
+        "Seldon left a recording in the Vault. It opens when the danger is greatest, and that is soon.",
+    ],
+    "Mallow": [
+        "I only sell things. But I sold spare parts on Anacreon, and they paid far too much for them.",
+        "Anacreon's reactors are failing. Their last real engineer died in the spring.",
+        "Those warships fly on old reactors. Without repairs, I doubt they could all fly home.",
+    ],
+}
+
+# Story events by turn: where they are noticed (None means everywhere), and what happens.
+STORY = {
+    2: ("city hall", "A message arrives from the Empire: no help will come to Terminus."),
+    3: ("spaceport", "A coded order arrives from Anacreon's king: bring me engineers, or do not come home."),
+    5: (None, "The Vault opens. Hari Seldon's recording says: your enemy needs you more than you know."),
+    7: (None, "Crowds fill the streets of Terminus. Half of them shout for peace, half for a fight."),
 }
 
 # The AI inhabitants: where they start, which tools they have, and who they are.
@@ -48,7 +73,8 @@ AGENTS = {
         "tools": ["move", "speak", "offer_treaty", "accept_treaty"],
         "persona": "You are Salvor Hardin, mayor of Terminus: dry, patient and cunning. Terminus has no "
                    "army, but only Terminus understands atomic power. You want the town to stay free, "
-                   "without a war, and you want to know what is going on in it.",
+                   "without a war, and you want to know what is going on in it. Your secret: the town has "
+                   "no weapons at all, and you must not let Rodric find out.",
     },
     "Rodric": {
         "start": "spaceport",
@@ -56,7 +82,8 @@ AGENTS = {
         "persona": "You are Rodric, envoy of the kingdom of Anacreon: proud, impatient, and secretly "
                    "afraid of failing your king. Your war fleet is on its way. You want Terminus to accept "
                    "Anacreon's rule, by talk if you can and by the fleet if you must. The fleet obeys only "
-                   "your signal, sent from the spaceport while the power is on.",
+                   "your signal, sent from the spaceport while the power is on. Your secret: Anacreon's own "
+                   "reactors are failing and nobody at home can repair them. Admitting it would shame you.",
     },
 }
 
@@ -93,6 +120,9 @@ class World:
         # news: perceived since last waking. recent: what the agent still remembers.
         self.minds = {name: {"news": [], "recent": [], "thinking": "", "feeling": "", "prompt": "",
                              "ms": 0, "cost": 0} for name in AGENTS}
+        self.untold = {name: list(lines) for name, lines in REPLIES.items()}
+        self.question = None  # (who was asked, who asked, the words), waiting for an answer
+        self.seen = {name: [] for name in self.places}  # what each one perceived, for the page
         self.offers = {}  # who has offered a treaty, and its terms
         self.ending = ""  # how the story ended, once it has
         self.plan = []    # what the Plan expected, and what happened
@@ -111,6 +141,7 @@ class World:
 
     def perceive(self, name, text, how):
         self.record("perceive", name, f"{name} perceived ({how}): {text}", how=how)
+        self.seen[name].append({"turn": self.turn, "how": how, "text": text})
         if name in self.minds:
             self.minds[name]["news"].append(f"({how}) {text}")
 
@@ -152,7 +183,7 @@ class World:
             return "You said nothing."
         self.say(name, to, text)
         if to in REPLIES:
-            self.say(to, name, REPLIES[to])
+            self.question = (to, name, text)
         return None
 
     def try_signal(self, name, order):
@@ -242,26 +273,94 @@ class World:
                 place = route[self.turn % len(route)]
                 if place != self.places[name]:
                     self.walk(name, place, "route")
+            if self.turn in STORY:
+                place, text = STORY[self.turn]
+                self.record("event", "world", text, cause="story")
+                for name, where in self.places.items():
+                    if place in (None, where):
+                        self.perceive(name, text, "heard")
             self.move_fleet()
             for name in AGENTS:
                 self.busy = name
                 asyncio.run(self.wake(name))
+                if self.question:
+                    asyncio.run(self.answer(*self.question))
+                    self.question = None
             self.busy = ""
             if self.ending:
                 self.record("event", "world", self.ending, cause="ending")
             return None
 
-    def predict(self, name, prompt):
-        """Ask d3 what this agent will do. Returns a probability per action, or None if d3 fails."""
-        question = f"What does {name} do next?"
+    def ask_d3(self, name, state, question, options):
+        """Ask d3 to choose between options. Returns its answer, or None if it fails."""
         try:
-            answer = ollama.Client(timeout=40).systemone(
-                model=PLAN_MODEL, state=f"{AGENTS[name]['persona']}\n\n{prompt}",
-                questions={"next": {"type": "choice", "instructions": question,
-                                    "criteria": {t: ACTIONS[t] for t in AGENTS[name]["tools"]}}},
-            ).answers["next"]
+            return ollama.Client(timeout=40).systemone(
+                model=PLAN_MODEL, state=state,
+                questions={"q": {"type": "choice", "instructions": question, "criteria": options}},
+            ).answers["q"]
         except Exception as error:
-            self.record("error", "Plan", f"The Plan is silent about {name} ({error}).", fallback="no prediction")
+            self.record("error", "d3", f"d3 is silent about {name} ({error}).", fallback="go on without it")
+            return None
+
+    async def ask_haiku(self, name, prompt, options):
+        """One Claude call. Returns its text and the problem, if there was one."""
+        text, problem = "", None
+        try:
+            async with asyncio.timeout(60):
+                async for message in query(prompt=prompt, options=options):
+                    if isinstance(message, AssistantMessage):
+                        text += "".join(b.text for b in message.content if isinstance(b, TextBlock))
+                    elif isinstance(message, ResultMessage):
+                        usage, cost = message.usage or {}, message.total_cost_usd or 0
+                        if name in self.minds:
+                            self.minds[name]["ms"] = message.duration_ms
+                            self.minds[name]["cost"] += cost
+                        if message.is_error:
+                            problem = message.subtype
+                        self.record("model", name, f"{name}'s model call took {message.duration_ms} ms.",
+                                    model=MODEL, ms=message.duration_ms, cost=cost,
+                                    input_tokens=usage.get("input_tokens"),
+                                    output_tokens=usage.get("output_tokens"))
+        except Exception as error:
+            problem = f"{type(error).__name__}: {error}"
+        return text.strip(), problem
+
+    async def answer(self, name, asker, words):
+        """Pirenne or Mallow answers: d3 picks a known line if it is sure, otherwise Haiku writes one."""
+        self.busy = name
+        untold = self.untold[name]
+        state = f"{MINOR[name]}. {asker} says to {name}: {words}"
+        options = {f"line {i}": line for i, line in enumerate(untold, 1)}
+        options["other"] = "None of these lines answers what was said"
+        choice = self.ask_d3(name, state, f"Which line best answers {asker}?", options) if untold else None
+        if choice:
+            sure = choice.choice != "other" and choice.probabilities[choice.choice] >= SURE
+            self.record("decide", name, f"d3 picks {name}'s answer: {choice.choice} "
+                        f"({choice.probabilities[choice.choice]:.0%})" + ("." if sure else ", so Haiku is asked."),
+                        model=PLAN_MODEL, question=f"Which line best answers {asker}?", options=options,
+                        probabilities=choice.probabilities, escalated=not sure)
+            if sure:
+                line = options[choice.choice]
+                untold.remove(line)
+                return self.say(name, asker, line)
+        lately = "\n".join(f"({e['how']}) {e['text']}" for e in self.seen[name][-8:])
+        system = (f"You are {MINOR[name]}. Answer what is said to you in one or two short spoken sentences, "
+                  "words only. Use only what you know, and say so if you do not know.")
+        prompt = f"What you know:\n{chr(10).join(REPLIES[name])}\n\nLately:\n{lately}\n\n{asker} says to you: {words}"
+        self.record("wake", name, f"{name} wakes to answer {asker}.", why="d3 was not sure", given=prompt)
+        text, problem = await self.ask_haiku(name, prompt, ClaudeAgentOptions(
+            model=MODEL, system_prompt=system, max_turns=1, tools=[], setting_sources=[], strict_mcp_config=True))
+        if problem or not text:
+            self.record("error", name, f"{name} only shrugs ({problem or 'no words came'}).", fallback="no answer")
+            return None
+        return self.say(name, asker, text.strip('"'))
+
+    def predict(self, name, prompt):
+        """The Plan: d3 guesses what this agent will do. Returns a probability per action, or None."""
+        question = f"What does {name} do next?"
+        answer = self.ask_d3(name, f"{AGENTS[name]['persona']}\n\n{prompt}", question,
+                             {t: ACTIONS[t] for t in AGENTS[name]["tools"]})
+        if not answer:
             return None
         self.record("decide", "Plan", f"The Plan expects {name} to {answer.choice} "
                     f"({answer.probabilities[answer.choice]:.0%}).", about=name, model=PLAN_MODEL,
@@ -355,20 +454,7 @@ class World:
             mcp_servers={"terminus": create_sdk_mcp_server("terminus", tools=[tools[t] for t in me["tools"]])},
             allowed_tools=[f"mcp__terminus__{t}" for t in me["tools"]],
         )
-        problem = None
-        try:
-            async with asyncio.timeout(60):
-                async for message in query(prompt=prompt, options=options):
-                    if isinstance(message, ResultMessage):
-                        usage = message.usage or {}
-                        mind["ms"] = message.duration_ms
-                        mind["cost"] += message.total_cost_usd or 0
-                        self.record("model", name, f"{name}'s model call took {message.duration_ms} ms.",
-                                    model=MODEL, ms=message.duration_ms, cost=message.total_cost_usd,
-                                    input_tokens=usage.get("input_tokens"),
-                                    output_tokens=usage.get("output_tokens"))
-        except Exception as error:
-            problem = f"{type(error).__name__}: {error}"
+        _, problem = await self.ask_haiku(name, prompt, options)
         if not acted:
             self.record("error", name, f"{name} hesitates and does nothing ({problem or 'no tool was used'}).",
                         fallback="do nothing")
@@ -383,9 +469,14 @@ class World:
             return "gone home"
         return f"{self.fleet} turns away, ordered to {self.order}"
 
+    def finish(self):
+        self.record("event", "world", "Night falls on Terminus.", cause="end")
+        self.log.close()
+
     def snapshot(self):
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
-                "fleet": self.fleet_text(), "distance": self.fleet, "busy": self.busy, "ending": self.ending,
+                "fleet": self.fleet_text(), "distance": self.fleet, "order": self.order,
+                "seen": {name: items[-12:] for name, items in self.seen.items()}, "busy": self.busy, "ending": self.ending,
                 "story": self.story[-60:],
                 "plan": self.plan[-12:],
                 "predictions": len(self.plan), "surprises": sum(p["surprised"] for p in self.plan),
@@ -419,6 +510,11 @@ class Handler(BaseHTTPRequestHandler):
             to = str(command.get("to", "Hardin"))
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.reply(400, b'{"error": "Bad request."}')
+        if action == "new":  # end this run and start another, with its own log
+            with self.world.lock:
+                self.world.finish()
+                type(self).world = World()
+            return self.reply(200, b'{"error": null}')
         error = self.world.play_turn(action, text, to)
         self.reply(400 if error else 200, json.dumps({"error": error}).encode())
 
@@ -433,13 +529,13 @@ def stop(*_):
 def main():
     signal.signal(signal.SIGTERM, stop)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    Handler.world = world = World()
-    print(f"Open http://127.0.0.1:{PORT}  (Ctrl-C ends the run)\nLog: {world.log_path}", flush=True)
+    Handler.world = World()
+    print(f"Open http://127.0.0.1:{PORT}  (Ctrl-C ends the run)\nLog: {Handler.world.log_path}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        with world.lock:  # let a running turn finish first
-            world.record("event", "world", "Night falls on Terminus.", cause="end")
+        with Handler.world.lock:  # let a running turn finish first
+            Handler.world.finish()
 
 
 if __name__ == "__main__":

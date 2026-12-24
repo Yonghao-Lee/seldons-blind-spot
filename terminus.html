@@ -2,12 +2,18 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminus</title>
 <style>
+:root{--bg:#0c1c26;--panel:#15303c;--line:#2f5361;--text:#e9f0ea;--soft:#a5bdc0;--gold:#ffc64a;--teal:#4fc0b8;--red:#ff8067}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:1100px;padding:20px;background:#d9e3df;color:#15262a;font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",sans-serif}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:1180px;padding:16px 20px 32px;background:var(--bg);color:var(--text);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",sans-serif}
 h1,h2{font-family:Futura,"Century Gothic","Avenir Next",sans-serif;font-weight:600;margin:0}
-h1{font-size:30px}h2{font-size:18px;margin-bottom:8px}
-header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bottom:14px}
-#busy{color:#a83019;font-weight:600}
+h1{font-size:30px}h2{font-size:19px;margin-bottom:8px}
+#hud{display:flex;flex-wrap:wrap;gap:8px 30px;align-items:center;margin-bottom:12px}
+#hud h1{margin-right:auto}
+.gauge{font-weight:600}.gauge span{color:var(--soft);font-weight:400;margin-right:6px}
+#pips{display:inline-flex;gap:3px;vertical-align:middle;margin-left:8px}
+#pips i{width:9px;height:18px;border-radius:2px;background:var(--line)}#pips i.on{background:var(--gold)}#pips.near i.on{background:var(--red)}
+.off #power-state{color:var(--red)}#power-state{color:var(--gold)}
 #stage{position:relative;margin-bottom:16px;border-radius:10px;overflow:hidden}
 #scene{display:block;width:100%;height:auto}
 .night{opacity:0;transition:opacity 1.2s}.off .night{opacity:1}
@@ -21,36 +27,53 @@ header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bott
 #fleet{transition:transform 1.8s ease-in-out,opacity 1s}
 .flame{animation:flicker .5s ease-in-out infinite alternate}
 @keyframes flicker{to{opacity:.45}}
-.bubble{position:absolute;width:24%;transform:translate(-50%,-100%);background:#fff;border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.35;border-bottom:4px solid;transition:left 1.4s ease-in-out}
+.bubble{position:absolute;width:24%;transform:translate(-50%,-100%);background:#fff;color:#15262a;border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.35;border-bottom:4px solid;transition:left 1.4s ease-in-out}
 .bubble b{display:block}
 .bubble span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
 .bubble.Hardin{border-color:#1d6b70}.bubble.Rodric{border-color:#a83019}
 @media(max-width:800px){.bubble{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-select{font:inherit;padding:9px;border-radius:4px;border:1px solid #4c6165;background:#fff;color:#15262a}
-form{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px}
-input{flex:1 1 240px}
-input,button{font:inherit;padding:9px 14px;border-radius:4px;border:1px solid #4c6165;background:#fff;color:#15262a}
-button{background:#15262a;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:wait}
-:focus-visible{outline:3px solid #d99a1c;outline-offset:1px}
-#error{color:#a83019;min-height:1.5em;margin:0 0 8px}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;align-items:start}
-section{background:#edf2ef;border-radius:6px;padding:16px;overflow-wrap:anywhere}
-[hidden]{display:none!important}
+#stage{margin-bottom:12px}
+.flash{animation:flash .7s}@keyframes flash{0%,40%{filter:brightness(2.6)}20%,60%{filter:brightness(.4)}}
+#form{background:var(--panel);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#text{flex:1 1 260px}
+select,input,button{font:inherit;color:var(--text);background:#0c1c26;border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+input::placeholder{color:var(--soft)}
+button{cursor:pointer;font-weight:600}button:hover:not(:disabled){border-color:var(--gold)}
+button.main{background:var(--gold);color:#1d1604;border-color:var(--gold)}
+button:disabled{opacity:.4;cursor:wait}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+#ideas{margin-top:10px}#ideas button{font-weight:400;font-size:14px;padding:5px 12px;text-align:left}
+#note{margin:10px 0 0;min-height:1.5em;color:var(--soft)}#note.bad{color:var(--red)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start;margin-bottom:14px}
+section{background:var(--panel);border-radius:10px;padding:16px;overflow-wrap:anywhere}
 section p{margin:0 0 8px}
-#story{max-height:320px;overflow:auto}.person{color:#a83019;font-weight:600}
-#ending{margin:0 0 14px;padding:14px 16px;border-radius:6px;background:#15262a;color:#fff;font-size:19px}
-#planbox{margin-bottom:16px}
+.mind{border-top:4px solid var(--teal)}#Rodric{border-color:var(--red)}
+.head{display:flex;gap:14px;align-items:center;margin-bottom:10px}.head svg{width:62px;height:62px;flex:none;border-radius:50%;background:#0c1c26}
+.head h2{margin:0}.head p{margin:0;color:var(--soft);font-size:14px;line-height:1.35}
+.feeling{color:var(--gold)}
+#story{max-height:330px;overflow:auto}
+#story p{padding-left:34px;position:relative}#story b{position:absolute;left:0;color:var(--soft);font-weight:400}
+#story .person{color:var(--gold)}#story .tool,#story .error{color:var(--soft);font-style:italic}#story .surprise{color:var(--red);font-weight:600}
 #plan{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
-.bar{height:96px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px;border-bottom:2px solid #15262a;}
-.bar i{display:block;background:#1d6b70;border-radius:3px 3px 0 0;min-height:2px}
-.surprised .bar i{background:#a83019}.surprised .bar{color:#a83019;font-weight:600}
-#plan small{display:block;font-size:12px;line-height:1.3;margin-top:4px;text-align:center}
+.bar{height:92px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px;border-bottom:2px solid var(--soft)}
+.bar i{display:block;background:var(--teal);border-radius:3px 3px 0 0;min-height:2px}
+.surprised .bar i{background:var(--red)}.surprised .bar{color:var(--red);font-weight:600}
+#plan small{display:block;font-size:12px;line-height:1.3;margin-top:4px;text-align:center;color:var(--soft)}
 @media(max-width:800px){#plan{grid-template-columns:repeat(6,minmax(0,1fr))}}
-pre{white-space:pre-wrap;font-size:13px}
+#tabs{gap:6px;margin-bottom:10px}#tabs button{padding:4px 12px;font-size:14px}#tabs button[aria-pressed=true]{background:var(--teal);color:#06201f}
+#seen{max-height:240px;overflow:auto}#seen p{font-size:14px;margin-bottom:6px}#seen b{color:var(--gold);font-weight:600}
+.figure{cursor:pointer}*{scrollbar-color:var(--line) transparent}
+summary{cursor:pointer;color:var(--soft)}pre{white-space:pre-wrap;font-size:13px}
+dialog{max-width:620px;width:calc(100% - 32px);border:1px solid var(--gold);border-radius:12px;background:var(--panel);color:var(--text);padding:28px 32px}
+dialog::backdrop{background:#050d13cc}
+dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
 </style></head><body>
-<header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
-<p id="ending" role="status" hidden></p>
+<div id="hud"><h1>Terminus</h1><div class="gauge"><span>Turn</span><b id="turn">0</b></div>
+<div class="gauge"><span>Power</span><b id="power-state">on</b></div>
+<div class="gauge"><span>Fleet</span><b id="fleet-state"></b><i id="pips"></i></div>
+<div class="gauge"><span>Plan surprised</span><b id="score">0 of 0</b></div></div>
 <div id="stage"><svg id="scene" viewBox="0 0 1060 470" role="img" aria-label="The town of Terminus">
 <defs>
 <linearGradient id="day" x2="0" y2="1"><stop stop-color="#4f97a8"/><stop offset=".6" stop-color="#b9dcd6"/><stop offset="1" stop-color="#f3e3b8"/></linearGradient>
@@ -79,30 +102,54 @@ pre{white-space:pre-wrap;font-size:13px}
 <rect class="night" width="1060" height="470" fill="#06131f" style="mix-blend-mode:multiply" fill-opacity=".5"/>
 <g text-anchor="middle"><rect x="120" y="296" width="100" height="26" rx="4" fill="#15262a"/><rect x="490" y="296" width="80" height="26" rx="4" fill="#15262a"/><rect x="838" y="296" width="104" height="26" rx="4" fill="#15262a"/><text class="sign" x="170" y="314">City hall</text><text class="sign" x="530" y="314">Plaza</text><text class="sign" x="890" y="314">Spaceport</text></g>
 <g id="people"></g></svg><div id="bubbles"></div></div>
-<form id="form"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="You are the Mule. Whisper something">
-<button title="Send your words to the person chosen on the left">Whisper</button><button type="button" id="power" title="Turn the town's power on or off. With no power, the fleet cannot be signalled">Switch the power</button><button type="button" id="wait" title="Do nothing this turn and see what they do">Just watch</button></form>
-<p id="error" role="alert"></p>
-<section id="planbox"><h2>Seldon's Plan</h2><p id="plantext"></p><div id="plan"></div></section>
-<div class="cols"><section><h2>What has happened</h2><div id="story"></div></section>
-<section id="Hardin"></section><section id="Rodric"></section></div>
+<form id="form"><div class="row"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select>
+<input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="Whisper something, true or false">
+<button class="main" title="Send your words to the person chosen on the left">Whisper</button>
+<button type="button" id="power" title="With no power, the fleet cannot be signalled">Cut the power</button>
+<button type="button" id="wait" title="Do nothing this turn and see what they do">Just watch</button></div>
+<div class="row" id="ideas"></div><p id="note" role="status"></p></form>
+<div class="cols"><section class="mind" id="Hardin"></section><section class="mind" id="Rodric"></section>
+<section><h2>The story</h2><div id="story"></div></section><section><h2>What each one sees</h2><div class="row" id="tabs"></div><div id="seen"></div></section></div>
+<section><h2>Seldon's Plan</h2><p id="plantext"></p><div id="plan"></div></section>
+<dialog id="intro"><h2>You are the Mule</h2>
+<p>The Empire is dying. On Terminus, a small town at the edge of the galaxy guards the last knowledge of atomic power. It has no army.</p>
+<p>The kingdom of Anacreon has sent a war fleet, and an envoy, Rodric, to demand surrender. Mayor Hardin wants to save the town without a war. Both are hiding something.</p>
+<p>Long ago, Hari Seldon wrote a Plan that predicts what people will do. It never predicted you. You can whisper to them and cut the power. Save Terminus, ruin it, or just prove the Plan wrong.</p>
+<div class="row"><button class="main" id="begin">Begin</button></div></dialog>
+<dialog id="end"><h2 id="endtitle"></h2><p id="endtext"></p><p id="endscore"></p>
+<div class="row"><button class="main" id="new">New game</button><button id="stay">Look at the town</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
 function el(tag,text,cls=""){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
-for(const n of ["Hardin","Rodric"]){const d=el("details",""),pre=el("pre","");d.append(el("summary","What they were told, and the cost"),pre);
- $(n).append(el("h2","Inside "+n+"'s mind"),el("p","","thinking"),el("p","","feeling"),d)}
-function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on)}
-const SPOT={"city hall":170,plaza:530,spaceport:890},COLOUR={Hardin:"#1d6b70",Rodric:"#a83019",Pirenne:"#8a6410",Mallow:"#54477a"},figures={};
+const SPOT={"city hall":170,plaza:530,spaceport:890},COLOUR={Hardin:"#1d6b70",Rodric:"#a83019",Pirenne:"#8a6410",Mallow:"#54477a"},figures={},bubbles={};
+const ABOUT={Hardin:"Mayor of Terminus. Wants freedom without a war.",Rodric:"Envoy of Anacreon. Commands the war fleet."};
+const IDEAS={Hardin:["Anacreon's reactors are failing. Rodric needs your engineers.","Rodric was dismissed by his own king.","Mallow is selling your secrets to Anacreon."],
+ Rodric:["Hardin will blow up the power plant when the fleet lands.","Terminus has no weapons at all. Attack now.","Your king has already replaced you."]};
+let eyes="Hardin";
+const body=n=>`<path d="M-17 0q-1-36 17-38t17 38z" fill="${COLOUR[n]}"/><path d="M0-38q18 2 17 38H4z" opacity=".22"/><circle cy="-47" r="11" fill="#e9c09a"/><path d="M-11-48a11 11 0 0 1 22 0q-11-7-22 0z" fill="#33261f"/>`;
 for(const n in COLOUR){const g=document.createElementNS("http://www.w3.org/2000/svg","g");g.setAttribute("class","figure");
- g.innerHTML=`<ellipse cy="2" rx="20" ry="5" opacity=".3"/><circle class="halo" cy="-30" r="42" fill="url(#warm)"/><path d="M-17 0q-1-36 17-38t17 38z" fill="${COLOUR[n]}"/><path d="M0-38q18 2 17 38H4z" opacity=".22"/><circle cy="-47" r="11" fill="#e9c09a"/><path d="M-11-48a11 11 0 0 1 22 0q-11-7-22 0z" fill="#33261f"/><rect class="tag" x="-34" y="7" width="68" height="22" rx="4"/><text y="23" text-anchor="middle">${n}</text>`;
+ g.innerHTML=`<ellipse cy="2" rx="20" ry="5" opacity=".3"/><circle class="halo" cy="-30" r="42" fill="url(#warm)"/>${body(n)}<rect class="tag" x="-34" y="7" width="68" height="22" rx="4"/><text y="23" text-anchor="middle">${n}</text>`;
+ const tab=el("button",n);tab.type="button";tab.dataset.name=n;tab.onclick=g.onclick=()=>{eyes=n;refresh()};$("tabs").append(tab);
  $("people").append(g);figures[n]=g}
-const bubbles={};for(const n of ["Hardin","Rodric"]){const b=el("div","","bubble "+n);b.append(el("b",n),el("span",""));$("bubbles").append(b);bubbles[n]=b}
-let sending=false;
+for(const n in ABOUT){
+ const b=el("div","","bubble "+n);b.append(el("b",n),el("span",""));$("bubbles").append(b);bubbles[n]=b;
+ const head=el("div","","head"),words=el("div",""),d=el("details","");head.innerHTML=`<svg viewBox="-24 -64 48 48" aria-hidden="true">${body(n)}</svg>`;
+ words.append(el("h2",n),el("p",ABOUT[n]));head.append(words);d.append(el("summary","What they were told, and the cost"),el("pre",""));
+ $(n).append(head,el("p","","feeling"),el("p","","thinking"),d)}
+function ideas(){$("ideas").replaceChildren(...IDEAS[$("to").value].map(t=>{const b=el("button",t);b.type="button";b.onclick=()=>{$("text").value=t;$("text").focus()};return b}))}
+$("to").onchange=ideas;ideas();
+let sending=false,error="",power=null,introDone=false,endSeen=false;
 async function refresh(){
- let s;try{s=await(await fetch("/state")).json()}catch{$("busy").textContent="The world has stopped.";return}
- $("status").textContent=`Turn ${s.turn}, power ${s.power?"on":"off"}, fleet ${s.fleet}`;
- $("busy").textContent=s.busy?s.busy+" is thinking…":"";const over=!!s.ending&&!s.busy;lock(sending||!!s.busy||over);
- $("ending").hidden=!over;$("ending").textContent=`${s.ending} The Plan was surprised ${s.surprises} times in ${s.predictions} predictions.`;
+ let s;try{s=await(await fetch("/state")).json()}catch{$("note").textContent="The world has stopped. Start it again in the terminal.";return}
+ const busy=sending||!!s.busy,over=!!s.ending&&!s.busy;
+ $("turn").textContent=s.turn;$("power-state").textContent=s.power?"on":"off";$("score").textContent=`${s.surprises} of ${s.predictions}`;
+ $("fleet-state").textContent=s.distance===0?"landed":s.distance>=12?"gone home":`${s.distance} turns away, ${{advance:"advancing",hold:"holding",withdraw:"withdrawing"}[s.order]}`;
+ $("pips").replaceChildren(...Array.from({length:12},(_,i)=>el("i","",i<s.distance?"on":"")));$("pips").className=s.distance<=3?"near":"";
+ $("power").textContent=s.power?"Cut the power":"Restore the power";
+ document.querySelectorAll("#form button").forEach(b=>b.disabled=busy||over);
+ $("note").className=error?"bad":"";$("note").textContent=error||(s.busy?s.busy+" is thinking…":sending?"The turn begins…":over?"The story is over.":"Your move.");
  document.body.classList.toggle("off",!s.power);
+ if(power!==null&&power!==s.power){$("stage").classList.add("flash");setTimeout(()=>$("stage").classList.remove("flash"),700)}power=s.power;
  for(const p in SPOT){const here=Object.keys(figures).filter(n=>s.places[n]===p);
   here.forEach((n,i)=>figures[n].style.transform=`translate(${SPOT[p]+(i-(here.length-1)/2)*80}px,424px)`)}
  for(const n in figures)figures[n].classList.toggle("thinking",s.busy===n);
@@ -113,18 +160,26 @@ async function refresh(){
  for(const n in spots){bubbles[n].style.left=(spots[n]-shift)/10.6+"%";bubbles[n].style.top="76%"}
  $("fleet").style.transform=`translate(${s.distance===0?660:270+s.distance*62}px,${s.distance===0?235:165-s.distance*11}px)`;
  $("fleet").style.opacity=s.distance>=12?0:1;
- $("story").replaceChildren(...[...s.story].reverse().map(e=>el("p",`${e.turn}. ${e.text}`,e.kind)));
+ $("story").replaceChildren(...[...s.story].reverse().map(e=>{const p=el("p","",e.text.startsWith("The Plan did not")?"surprise":e.kind);p.append(el("b",e.turn),e.text.replaceAll("_"," "));return p}));
+ for(const b of $("tabs").children)b.setAttribute("aria-pressed",b.dataset.name===eyes);
+ $("seen").replaceChildren(...[...s.seen[eyes]].reverse().map(e=>{const p=el("p","");p.append(el("b",`Turn ${e.turn}, ${e.how}: `),e.text);return p}));
+ if(!s.seen[eyes].length)$("seen").append(el("p",eyes+" has noticed nothing yet."));
  $("plantext").textContent=s.plan.length?"The chance the Plan gave to what each one really did. Red bars, under 25%, are moves it did not see coming.":"Before each move, the Plan predicts it. Try to make it wrong.";
- $("plan").replaceChildren(...s.plan.map(p=>{const d=p.did.replace("_"," "),e=el("div","",p.surprised?"surprised":""),b=el("div",Math.round(p.chance*100)+"%","bar"),i=el("i","");
-  i.style.height=p.chance*78+"px";b.append(i);e.append(b,el("small",`${p.turn}. ${p.who}`),el("small",d));e.title="Expected: "+p.expected.replace("_"," ");return e}));
+ $("plan").replaceChildren(...s.plan.map(p=>{const e=el("div","",p.surprised?"surprised":""),b=el("div",Math.round(p.chance*100)+"%","bar"),i=el("i","");
+  i.style.height=p.chance*68+"px";b.append(i);e.append(b,el("small",`${p.turn}. ${p.who}`),el("small",p.did.replace("_"," ")));e.title="Expected: "+p.expected.replace("_"," ");return e}));
  for(const n in s.minds){const m=s.minds[n],q=c=>$(n).querySelector(c);
-  q(".thinking").textContent="Thinks: "+(m.thinking||"nothing yet");q(".feeling").textContent="Feels: "+(m.feeling||"nothing yet");
-  q("pre").textContent=`${m.prompt}\n\nLast call ${(m.ms/1000).toFixed(1)} s, cost so far $${m.cost.toFixed(4)}`}}
-async function act(action){sending=true;lock(true);$("error").textContent="";
+  q(".feeling").textContent=m.feeling?"Feels "+m.feeling[0].toLowerCase()+m.feeling.slice(1):"Has not acted yet";q(".thinking").textContent=m.thinking;
+  q("pre").textContent=`${m.prompt}\n\nLast call ${(m.ms/1000).toFixed(1)} s, cost so far $${m.cost.toFixed(4)}`}
+ if(s.turn===0&&!introDone&&!$("intro").open)$("intro").showModal();
+ if(over&&!endSeen){endSeen=true;const cut=s.ending.indexOf(".")+1;$("endtitle").textContent=s.ending.slice(0,cut);$("endtext").textContent=s.ending.slice(cut);
+  $("endscore").textContent=`You surprised Seldon's Plan ${s.surprises} times in ${s.predictions} predictions.`;$("end").showModal()}}
+async function act(action){sending=true;error="";refresh();
  try{const r=await fetch("/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,text:$("text").value,to:$("to").value})});
-  const d=await r.json();if(d.error)$("error").textContent=d.error;else if(action==="whisper")$("text").value=""}
- catch{$("error").textContent="Could not reach the world."}
- sending=false;refresh()}
+  const d=await r.json();if(d.error)error=d.error;else if(action==="whisper")$("text").value=""}
+ catch{error="Could not reach the world."}
+ sending=false;await refresh()}
 $("form").onsubmit=e=>{e.preventDefault();act("whisper")};$("power").onclick=()=>act("power");$("wait").onclick=()=>act("wait");
+$("intro").onclose=()=>introDone=true;$("begin").onclick=()=>$("intro").close();$("stay").onclick=()=>$("end").close();
+$("new").onclick=async()=>{$("end").close();await act("new");introDone=false;endSeen=false;power=null;refresh()};
 refresh();setInterval(refresh,1000);
 </script></body></html>
