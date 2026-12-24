@@ -4,7 +4,8 @@ Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Bo
 speak and make a treaty; only Rodric can signal the war fleet. Pirenne and Mallow walk by plain code; when spoken to, d3 picks
 their answer if it is sure, and otherwise Claude writes one. The fleet is plain code.
 The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
-You are the Mule, a stranger who whispers and tampers with the power.
+You are the Mule, a stranger who whispers and tampers with the power. Surprise the Plan often enough
+and Seldon's recording in the Vault is wrong. At the end, Claude writes the history of the run.
 """
 import asyncio
 import json
@@ -62,8 +63,16 @@ REPLIES = {
 STORY = {
     2: ("city hall", "A message arrives from the Empire: no help will come to Terminus."),
     3: ("spaceport", "A coded order arrives from Anacreon's king: bring me engineers, or do not come home."),
-    5: (None, "The Vault opens. Hari Seldon's recording says: your enemy needs you more than you know."),
     7: (None, "Crowds fill the streets of Terminus. Half of them shout for peace, half for a fight."),
+}
+
+# Seldon's recording was made long ago, so it is right only while people do what the Plan expects.
+VAULT_TURN = 5
+OFF_COURSE = 3  # this many surprises before the Vault opens, and the recording is wrong
+VAULT = {
+    "right": "The Vault opens. Hari Seldon's recording says: your enemy needs you more than you know.",
+    "wrong": "The Vault opens. Hari Seldon's recording speaks calmly of a civil war among the traders of "
+             "Terminus, which never happened. Seldon was wrong. Nobody knows what comes next.",
 }
 
 # The AI inhabitants: where they start, which tools they have, and who they are.
@@ -125,6 +134,8 @@ class World:
         self.seen = {name: [] for name in self.places}  # what each one perceived, for the page
         self.offers = {}  # who has offered a treaty, and its terms
         self.ending = ""  # how the story ended, once it has
+        self.epilogue = ""  # what the Encyclopedia Galactica says about it
+        self.vault = ""   # "right" or "wrong", once the Vault has opened
         self.plan = []    # what the Plan expected, and what happened
         self.busy = ""    # who is thinking now
         self.story = []   # what the page shows
@@ -137,7 +148,7 @@ class World:
         self.log.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self.log.flush()
         if kind in ("event", "message", "person", "error") or more.get("accepted") is False:
-            self.story.append({"turn": self.turn, "kind": kind, "text": text})
+            self.story.append({"turn": self.turn, "kind": kind, "who": who, "text": text})
 
     def perceive(self, name, text, how):
         self.record("perceive", name, f"{name} perceived ({how}): {text}", how=how)
@@ -239,6 +250,14 @@ class World:
             for name in self.places:
                 self.perceive(name, news, "seen")
 
+    def open_vault(self):
+        """Everyone hears Seldon's recording. The Mule may have made it wrong."""
+        surprises = sum(p["surprised"] for p in self.plan)
+        self.vault = "wrong" if surprises >= OFF_COURSE else "right"
+        self.record("event", "world", VAULT[self.vault], cause="vault", surprises=surprises)
+        for name in self.places:
+            self.perceive(name, VAULT[self.vault], "heard")
+
     def person_acts(self, action, text, to):
         """The Mule's action. Returns an error message, or None."""
         if action == "whisper":
@@ -279,16 +298,21 @@ class World:
                 for name, where in self.places.items():
                     if place in (None, where):
                         self.perceive(name, text, "heard")
+            if self.turn == VAULT_TURN:
+                self.open_vault()
             self.move_fleet()
             for name in AGENTS:
+                if self.ending:  # nobody acts after the end
+                    break
                 self.busy = name
                 asyncio.run(self.wake(name))
                 if self.question:
                     asyncio.run(self.answer(*self.question))
                     self.question = None
-            self.busy = ""
             if self.ending:
                 self.record("event", "world", self.ending, cause="ending")
+                asyncio.run(self.write_history())
+            self.busy = ""
             return None
 
     def ask_d3(self, name, state, question, options):
@@ -354,6 +378,25 @@ class World:
             self.record("error", name, f"{name} only shrugs ({problem or 'no words came'}).", fallback="no answer")
             return None
         return self.say(name, asker, text.strip('"'))
+
+    async def write_history(self):
+        """Haiku writes the Encyclopedia Galactica's entry about this run, from what really happened."""
+        self.busy = "The Encyclopedia Galactica"
+        prompt = "\n".join(f"Turn {e['turn']}: {e['text']}" for e in self.story)
+        system = ("You write one entry of the Encyclopedia Galactica, centuries after these events on Terminus. "
+                  "Write at most 90 words of plain text in a grand, dry, scholarly voice, with no title. Say how "
+                  "it ended and which choices led there. Use only the events given, in their true order, and claim "
+                  "that one thing caused another only if the events show it. What people said may have been a lie. "
+                  "The Mule is a stranger whom history never identified.")
+        self.record("wake", "Encyclopedia", "The Encyclopedia Galactica looks back.", why="the story ended", given=prompt)
+        text, problem = await self.ask_haiku("Encyclopedia", prompt, ClaudeAgentOptions(
+            model=MODEL, system_prompt=system, max_turns=1, tools=[], setting_sources=[], strict_mcp_config=True))
+        if problem or not text:
+            self.record("error", "Encyclopedia", f"The Encyclopedia has no entry ({problem or 'no words came'}).",
+                        fallback="show only the ending")
+            return
+        self.epilogue = text
+        self.record("event", "Encyclopedia", f"Encyclopedia Galactica: {text}", cause="history")
 
     def predict(self, name, prompt):
         """The Plan: d3 guesses what this agent will do. Returns a probability per action, or None."""
@@ -477,6 +520,7 @@ class World:
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
                 "fleet": self.fleet_text(), "distance": self.fleet, "order": self.order,
                 "seen": {name: items[-12:] for name, items in self.seen.items()}, "busy": self.busy, "ending": self.ending,
+                "epilogue": self.epilogue, "vault": self.vault, "vault_open": self.turn == VAULT_TURN,
                 "story": self.story[-60:],
                 "plan": self.plan[-12:],
                 "predictions": len(self.plan), "surprises": sum(p["surprised"] for p in self.plan),

@@ -66,6 +66,10 @@ section p{margin:0 0 8px}
 #seen{max-height:240px;overflow:auto}#seen p{font-size:14px;margin-bottom:6px}#seen b{color:var(--gold);font-weight:600}
 .figure{cursor:pointer}*{scrollbar-color:var(--line) transparent}
 summary{cursor:pointer;color:var(--soft)}pre{white-space:pre-wrap;font-size:13px}
+#chapter{margin:0 0 12px;font:italic 20px/1.4 "Iowan Old Style",Palatino,Georgia,serif;color:var(--gold);min-height:1.4em}
+#seldon,#armada,#crowd{opacity:0;transition:opacity 1.5s}#seldon.show,#crowd.show{opacity:.9}#armada.show{opacity:1}
+#seldon .image{animation:flicker 1.6s ease-in-out infinite alternate}#seldon.wrong{filter:hue-rotate(165deg) saturate(1.6)}#seldon.wrong .image{animation-duration:.18s}
+#endhistory{border-left:3px solid var(--gold);padding-left:16px;font:italic 18px/1.5 "Iowan Old Style",Palatino,Georgia,serif}
 dialog{max-width:620px;width:calc(100% - 32px);border:1px solid var(--gold);border-radius:12px;background:var(--panel);color:var(--text);padding:28px 32px}
 dialog::backdrop{background:#050d13cc}
 dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
@@ -74,6 +78,7 @@ dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
 <div class="gauge"><span>Power</span><b id="power-state">on</b></div>
 <div class="gauge"><span>Fleet</span><b id="fleet-state"></b><i id="pips"></i></div>
 <div class="gauge"><span>Plan surprised</span><b id="score">0 of 0</b></div></div>
+<p id="chapter" role="status"></p>
 <div id="stage"><svg id="scene" viewBox="0 0 1060 470" role="img" aria-label="The town of Terminus">
 <defs>
 <linearGradient id="day" x2="0" y2="1"><stop stop-color="#4f97a8"/><stop offset=".6" stop-color="#b9dcd6"/><stop offset="1" stop-color="#f3e3b8"/></linearGradient>
@@ -85,6 +90,7 @@ dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
 <linearGradient id="hull" x2="0" y2="1"><stop stop-color="#e0573d"/><stop offset="1" stop-color="#7c2212"/></linearGradient>
 <radialGradient id="world" cx=".32" cy=".3" r=".8"><stop stop-color="#fff3d6"/><stop offset=".55" stop-color="#d8a872"/><stop offset="1" stop-color="#7d5a4c"/></radialGradient>
 <radialGradient id="warm"><stop stop-color="#ffd36b"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient>
+<linearGradient id="beam" x2="0" y2="1"><stop stop-color="#5fd6ee" stop-opacity=".12"/><stop offset="1" stop-color="#5fd6ee" stop-opacity=".6"/></linearGradient>
 </defs>
 <rect width="1060" height="470" fill="url(#day)"/>
 <g class="night"><rect width="1060" height="470" fill="url(#dark)"/><g fill="#fff"><circle cx="40" cy="12" r="1"/><circle cx="213" cy="101" r="1.6"/><circle cx="386" cy="190" r="0.8"/><circle cx="559" cy="49" r="1"/><circle cx="732" cy="138" r="1.6"/><circle cx="905" cy="227" r="0.8"/><circle cx="18" cy="86" r="1"/><circle cx="191" cy="175" r="1.6"/><circle cx="364" cy="34" r="0.8"/><circle cx="537" cy="123" r="1"/><circle cx="710" cy="212" r="1.6"/><circle cx="883" cy="71" r="0.8"/><circle cx="1056" cy="160" r="1"/><circle cx="169" cy="19" r="1.6"/><circle cx="342" cy="108" r="0.8"/><circle cx="515" cy="197" r="1"/><circle cx="688" cy="56" r="1.6"/><circle cx="861" cy="145" r="0.8"/><circle cx="1034" cy="4" r="1"/><circle cx="147" cy="93" r="1.6"/><circle cx="320" cy="182" r="0.8"/><circle cx="493" cy="41" r="1"/><circle cx="666" cy="130" r="1.6"/><circle cx="839" cy="219" r="0.8"/><circle cx="1012" cy="78" r="1"/><circle cx="125" cy="167" r="1.6"/><circle cx="298" cy="26" r="0.8"/><circle cx="471" cy="115" r="1"/><circle cx="644" cy="204" r="1.6"/><circle cx="817" cy="63" r="0.8"/><circle cx="990" cy="152" r="1"/><circle cx="103" cy="11" r="1.6"/><circle cx="276" cy="100" r="0.8"/><circle cx="449" cy="189" r="1"/><circle cx="622" cy="48" r="1.6"/><circle cx="795" cy="137" r="0.8"/><circle cx="968" cy="226" r="1"/><circle cx="81" cy="85" r="1.6"/><circle cx="254" cy="174" r="0.8"/><circle cx="427" cy="33" r="1"/><circle cx="600" cy="122" r="1.6"/><circle cx="773" cy="211" r="0.8"/><circle cx="946" cy="70" r="1"/><circle cx="59" cy="159" r="1.6"/><circle cx="232" cy="18" r="0.8"/><circle cx="405" cy="107" r="1"/><circle cx="578" cy="196" r="1.6"/><circle cx="751" cy="55" r="0.8"/><circle cx="924" cy="144" r="1"/><circle cx="37" cy="3" r="1.6"/><circle cx="210" cy="92" r="0.8"/><circle cx="383" cy="181" r="1"/><circle cx="556" cy="40" r="1.6"/><circle cx="729" cy="129" r="0.8"/><circle cx="902" cy="218" r="1"/><circle cx="15" cy="77" r="1.6"/><circle cx="188" cy="166" r="0.8"/><circle cx="361" cy="25" r="1"/><circle cx="534" cy="114" r="1.6"/><circle cx="707" cy="203" r="0.8"/></g></g>
@@ -93,13 +99,15 @@ dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
 <g fill="#4f7f83"><rect x="300" y="222" width="26" height="68"/><rect x="330" y="200" width="18" height="90"/><rect x="352" y="232" width="34" height="58"/><rect x="392" y="212" width="14" height="78"/><rect x="412" y="238" width="40" height="52"/><rect x="610" y="228" width="30" height="62"/><rect x="645" y="205" width="16" height="85"/><rect x="666" y="236" width="38" height="54"/><rect x="710" y="216" width="20" height="74"/><rect x="735" y="240" width="34" height="50"/></g>
 <path d="M0 278Q530 250 1060 278V470H0z" fill="url(#soil)"/>
 <path d="M0 372Q530 346 1060 372V398Q530 372 0 398z" fill="#e2cfa2" opacity=".7"/>
-<g id="fleet"><g><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 -34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g></g>
+<g id="fleet"><g id="ship"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 -34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g id="armada"><use href="#ship" transform="translate(122 -62) scale(.45)"/><use href="#ship" transform="translate(122 62) scale(.45)"/><use href="#ship" transform="translate(134 0) scale(.55)"/><use href="#ship" transform="translate(180 -34) scale(.38)"/><use href="#ship" transform="translate(180 34) scale(.38)"/></g></g>
 <ellipse cx="180" cy="283" rx="118" ry="11" opacity=".25"/><ellipse cx="540" cy="285" rx="80" ry="9" opacity=".25"/><ellipse cx="910" cy="283" rx="135" ry="11" opacity=".25"/>
 <g><path d="M106 184a64 60 0 0 1 128 0z" fill="url(#dome)"/><rect x="167" y="98" width="6" height="30" fill="#124a50"/><path d="M173 98l26 8-26 8z" fill="#d99a1c"/><rect x="96" y="182" width="148" height="12" fill="#b9b29b"/><rect x="74" y="194" width="192" height="88" fill="url(#stone)"/><rect class="lit" x="97" y="214" width="11" height="20" rx="1"/><rect class="lit" x="125" y="214" width="11" height="20" rx="1"/><rect class="lit" x="204" y="214" width="11" height="20" rx="1"/><rect class="lit" x="232" y="214" width="11" height="20" rx="1"/><rect x="84" y="206" width="8" height="74" fill="#fffdf4"/><rect x="112" y="206" width="8" height="74" fill="#fffdf4"/><rect x="140" y="206" width="8" height="74" fill="#fffdf4"/><rect x="192" y="206" width="8" height="74" fill="#fffdf4"/><rect x="220" y="206" width="8" height="74" fill="#fffdf4"/><rect x="248" y="206" width="8" height="74" fill="#fffdf4"/><rect x="68" y="196" width="204" height="9" fill="#d9d2bb"/><path d="M155 280v-38a15 15 0 0 1 30 0v38z" fill="#3c4e52"/><rect x="64" y="278" width="212" height="7" fill="#b9b29b"/></g>
 <g><circle class="glow" cx="530" cy="160" r="52" fill="url(#warm)"/><rect x="514" y="138" width="32" height="140" fill="url(#stone)"/><path d="M506 140l24-40 24 40z" fill="url(#dome)"/><circle class="lit" cx="530" cy="160" r="11"/><path d="M530 153v7l5 3" stroke="#15262a" stroke-width="2" fill="none"/><ellipse cx="530" cy="280" rx="64" ry="11" fill="#8f9c98"/><ellipse cx="530" cy="277" rx="54" ry="7" fill="#7fc0c6"/><rect x="516" y="240" width="28" height="38" fill="url(#stone)"/></g>
 <g><circle class="glow" cx="928" cy="122" r="58" fill="url(#warm)"/><rect x="788" y="212" width="124" height="70" fill="url(#stone)"/><path d="M782 212q68-34 136 0z" fill="url(#dome)"/><rect class="lit" x="804" y="232" width="11" height="20" rx="1"/><rect class="lit" x="828" y="232" width="11" height="20" rx="1"/><rect class="lit" x="852" y="232" width="11" height="20" rx="1"/><rect class="lit" x="876" y="232" width="11" height="20" rx="1"/><path d="M920 282l4-150h8l4 150z" fill="url(#steel)"/><path d="M898 108h60l-8 28h-44z" fill="#124a50"/><rect class="lit" x="906" y="114" width="8" height="12" rx="1"/><rect class="lit" x="919" y="114" width="8" height="12" rx="1"/><rect class="lit" x="932" y="114" width="8" height="12" rx="1"/><rect class="lit" x="945" y="114" width="8" height="12" rx="1"/><path d="M928 108V84" stroke="#15262a" stroke-width="3"/><circle class="lit" cx="928" cy="82" r="4"/>
 <path d="M986 276v-92q0-36 18-56q18 20 18 56v92z" fill="url(#steel)"/><path d="M986 236l-16 42h16zM1022 236l16 42h-16z" fill="#a83019"/><circle cx="1004" cy="182" r="7" fill="#24485a"/><rect x="964" y="278" width="80" height="6" fill="#3c4e52"/></g>
+<g id="crowd"></g>
 <rect class="night" width="1060" height="470" fill="#06131f" style="mix-blend-mode:multiply" fill-opacity=".5"/>
+<g id="seldon"><path d="M700 284L610 60h180z" fill="url(#beam)"/><g class="image"><path d="M664 128q0-14 14-14h44q14 0 14 14v84h-72z" fill="#5fb8cc"/><path d="M672 222q-4-88 28-96 32 8 28 96z" fill="#c9f6ff"/><path d="M700 128v94" stroke="#5fb8cc" stroke-width="2"/><circle cx="700" cy="106" r="17" fill="#e6fbff"/><path d="M682 106q-2-22 18-22t18 22q-6-12-18-12t-18 12z" fill="#fff"/><path d="M691 114q9 8 18 0l-3 12h-12z" fill="#fff"/><path d="M654 168h26v9h-26zM720 168h26v9h-26z" fill="#e6fbff"/><path d="M676 222h48v12h-48z" fill="#5fb8cc"/><g fill="none" stroke="#e6fbff" stroke-width="4"><ellipse cx="660" cy="214" rx="9" ry="28"/><ellipse cx="740" cy="214" rx="9" ry="28"/></g></g><ellipse cx="700" cy="284" rx="34" ry="6" fill="#c9f6ff"/></g>
 <g text-anchor="middle"><rect x="120" y="296" width="100" height="26" rx="4" fill="#15262a"/><rect x="490" y="296" width="80" height="26" rx="4" fill="#15262a"/><rect x="838" y="296" width="104" height="26" rx="4" fill="#15262a"/><text class="sign" x="170" y="314">City hall</text><text class="sign" x="530" y="314">Plaza</text><text class="sign" x="890" y="314">Spaceport</text></g>
 <g id="people"></g></svg><div id="bubbles"></div></div>
 <form id="form"><div class="row"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select>
@@ -114,9 +122,9 @@ dialog h2{font-size:32px;line-height:1.2}dialog .row{margin-top:18px}
 <dialog id="intro"><h2>You are the Mule</h2>
 <p>The Empire is dying. On Terminus, a small town at the edge of the galaxy guards the last knowledge of atomic power. It has no army.</p>
 <p>The kingdom of Anacreon has sent a war fleet, and an envoy, Rodric, to demand surrender. Mayor Hardin wants to save the town without a war. Both are hiding something.</p>
-<p>Long ago, Hari Seldon wrote a Plan that predicts what people will do. It never predicted you. You can whisper to them and cut the power. Save Terminus, ruin it, or just prove the Plan wrong.</p>
+<p>Long ago, Hari Seldon wrote a Plan that predicts what people will do. It never predicted you. You can whisper to them and cut the power. Surprise the Plan three times before turn 5, and even Seldon will be wrong. Save Terminus, ruin it, or just prove the Plan wrong.</p>
 <div class="row"><button class="main" id="begin">Begin</button></div></dialog>
-<dialog id="end"><h2 id="endtitle"></h2><p id="endtext"></p><p id="endscore"></p>
+<dialog id="end"><h2 id="endtitle"></h2><p id="endtext"></p><p id="endhistory"></p><p id="endscore"></p>
 <div class="row"><button class="main" id="new">New game</button><button id="stay">Look at the town</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id);
@@ -138,17 +146,21 @@ for(const n in ABOUT){
  $(n).append(head,el("p","","feeling"),el("p","","thinking"),d)}
 function ideas(){$("ideas").replaceChildren(...IDEAS[$("to").value].map(t=>{const b=el("button",t);b.type="button";b.onclick=()=>{$("text").value=t;$("text").focus()};return b}))}
 $("to").onchange=ideas;ideas();
+$("crowd").innerHTML=Array.from({length:46},(_,i)=>{const x=20+i*22.6+(i*37%11),y=352+(i*53%17),up=i%4===0;
+ return `<g transform="translate(${x} ${y})" fill="${["#33474c","#4d3f3a","#3a3f55","#5a4a33"][i%4]}"><path d="M-8 0q0-20 8-20t8 20z"/><circle cy="-24" r="5"/>${up?'<path d="M5-16L11-34" stroke="#4d3f3a" stroke-width="3"/><path d="M11-46h16v10H11z" fill="'+(i%8?"#ff8067":"#e9f0ea")+'"/>':""}</g>`}).join("");
 let sending=false,error="",power=null,introDone=false,endSeen=false;
 async function refresh(){
  let s;try{s=await(await fetch("/state")).json()}catch{$("note").textContent="The world has stopped. Start it again in the terminal.";return}
- const busy=sending||!!s.busy,over=!!s.ending&&!s.busy;
+ const busy=sending||!!s.busy,over=!!s.ending&&!busy;
  $("turn").textContent=s.turn;$("power-state").textContent=s.power?"on":"off";$("score").textContent=`${s.surprises} of ${s.predictions}`;
  $("fleet-state").textContent=s.distance===0?"landed":s.distance>=12?"gone home":`${s.distance} turns away, ${{advance:"advancing",hold:"holding",withdraw:"withdrawing"}[s.order]}`;
  $("pips").replaceChildren(...Array.from({length:12},(_,i)=>el("i","",i<s.distance?"on":"")));$("pips").className=s.distance<=3?"near":"";
  $("power").textContent=s.power?"Cut the power":"Restore the power";
  document.querySelectorAll("#form button").forEach(b=>b.disabled=busy||over);
- $("note").className=error?"bad":"";$("note").textContent=error||(s.busy?s.busy+" is thinking…":sending?"The turn begins…":over?"The story is over.":"Your move.");
+ $("note").className=error?"bad":"";$("note").textContent=error||(s.busy?s.busy+(s.ending?" is writing…":" is thinking…"):sending?"The turn begins…":over?"The story is over.":"Your move.");
  document.body.classList.toggle("off",!s.power);
+ const chapter=s.story.filter(e=>e.who==="world").at(-1).text;if($("chapter").textContent!==chapter)$("chapter").textContent=chapter;
+ $("seldon").setAttribute("class",(s.vault_open?"show ":"")+s.vault);$("crowd").setAttribute("class",s.turn>=7?"show":"");$("armada").setAttribute("class",s.distance<=4?"show":"");
  if(power!==null&&power!==s.power){$("stage").classList.add("flash");setTimeout(()=>$("stage").classList.remove("flash"),700)}power=s.power;
  for(const p in SPOT){const here=Object.keys(figures).filter(n=>s.places[n]===p);
   here.forEach((n,i)=>figures[n].style.transform=`translate(${SPOT[p]+(i-(here.length-1)/2)*80}px,424px)`)}
@@ -172,7 +184,8 @@ async function refresh(){
   q("pre").textContent=`${m.prompt}\n\nLast call ${(m.ms/1000).toFixed(1)} s, cost so far $${m.cost.toFixed(4)}`}
  if(s.turn===0&&!introDone&&!$("intro").open)$("intro").showModal();
  if(over&&!endSeen){endSeen=true;const cut=s.ending.indexOf(".")+1;$("endtitle").textContent=s.ending.slice(0,cut);$("endtext").textContent=s.ending.slice(cut);
-  $("endscore").textContent=`You surprised Seldon's Plan ${s.surprises} times in ${s.predictions} predictions.`;$("end").showModal()}}
+  $("endhistory").hidden=!s.epilogue;$("endhistory").textContent=s.epilogue;
+  $("endscore").textContent=`You surprised Seldon's Plan ${s.surprises} times in ${s.predictions} predictions.${s.vault==="wrong"?" Even Seldon's recording was wrong.":""}`;$("end").showModal()}}
 async function act(action){sending=true;error="";refresh();
  try{const r=await fetch("/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,text:$("text").value,to:$("to").value})});
   const d=await r.json();if(d.error)error=d.error;else if(action==="whisper")$("text").value=""}
