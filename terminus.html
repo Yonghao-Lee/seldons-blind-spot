@@ -8,19 +8,25 @@ h1,h2{font-family:Futura,"Century Gothic","Avenir Next",sans-serif;font-weight:6
 h1{font-size:30px}h2{font-size:18px;margin-bottom:8px}
 header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bottom:14px}
 #busy{color:#a83019;font-weight:600}
-#scene{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:16px}
-#sky{fill:#a9cdd0;transition:fill 1s}.off #sky{fill:#1b2f3d}
-#stars{opacity:0;transition:opacity 1s}.off #stars{opacity:1}
-#hills{fill:#7fa8a5;transition:fill 1s}.off #hills{fill:#16303a}
-#ground{fill:#c9b78c;transition:fill 1s}.off #ground{fill:#4d5350}
-.wall{fill:#f1efe4;transition:fill 1s}.off .wall{fill:#71807f}
-.roof{fill:#1d6b70}.metal{fill:#5b7376}
-.lit{fill:#f0b429;transition:fill .6s}.off .lit{fill:#22343b}
-#fleet{fill:#a83019;transition:transform 1.5s}.off #fleet{fill:#e8674d}
-.figure{transition:transform 1s}
-.figure rect{fill:#15262a}.figure text{fill:#fff;font-size:14px;font-weight:600}
-.sign{font-size:17px;font-weight:600;fill:#15262a}.off .sign{fill:#fff}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#stage{position:relative;margin-bottom:16px;border-radius:10px;overflow:hidden}
+#scene{display:block;width:100%;height:auto}
+.night{opacity:0;transition:opacity 1.2s}.off .night{opacity:1}
+.lit{fill:#ffc64a;transition:fill .5s}.off .lit{fill:#14232c}
+.glow{opacity:.55;transition:opacity .5s}.off .glow{opacity:0}
+.figure{transition:transform 1.4s ease-in-out}
+.figure .tag{fill:#15262a}.figure text{fill:#fff;font-size:14px;font-weight:600}
+.halo{opacity:0}.thinking .halo{opacity:1;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.sign{font-size:16px;font-weight:600;fill:#fff}
+#fleet{transition:transform 1.8s ease-in-out,opacity 1s}
+.flame{animation:flicker .5s ease-in-out infinite alternate}
+@keyframes flicker{to{opacity:.45}}
+.bubble{position:absolute;width:24%;transform:translate(-50%,-100%);background:#fff;border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.35;border-bottom:4px solid;transition:left 1.4s ease-in-out}
+.bubble b{display:block}
+.bubble span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+.bubble.Hardin{border-color:#1d6b70}.bubble.Rodric{border-color:#a83019}
+@media(max-width:800px){.bubble{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 select{font:inherit;padding:9px;border-radius:4px;border:1px solid #4c6165;background:#fff;color:#15262a}
 form{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px}
 input{flex:1 1 240px}
@@ -30,27 +36,49 @@ button{background:#15262a;color:#fff;cursor:pointer}button:disabled{opacity:.45;
 #error{color:#a83019;min-height:1.5em;margin:0 0 8px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;align-items:start}
 section{background:#edf2ef;border-radius:6px;padding:16px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
 section p{margin:0 0 8px}
 #story{max-height:320px;overflow:auto}.person{color:#a83019;font-weight:600}
 #ending{margin:0 0 14px;padding:14px 16px;border-radius:6px;background:#15262a;color:#fff;font-size:19px}
 #planbox{margin-bottom:16px}
-#plan{display:flex;flex-wrap:wrap;gap:8px}
-#plan span{border:1px solid #4c6165;border-radius:4px;padding:3px 10px;font-size:14px}
-#plan .surprised{background:#a83019;border-color:#a83019;color:#fff}
+#plan{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
+.bar{height:96px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px;border-bottom:2px solid #15262a;}
+.bar i{display:block;background:#1d6b70;border-radius:3px 3px 0 0;min-height:2px}
+.surprised .bar i{background:#a83019}.surprised .bar{color:#a83019;font-weight:600}
+#plan small{display:block;font-size:12px;line-height:1.3;margin-top:4px;text-align:center}
+@media(max-width:800px){#plan{grid-template-columns:repeat(6,minmax(0,1fr))}}
 pre{white-space:pre-wrap;font-size:13px}
 </style></head><body>
 <header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
 <p id="ending" role="status" hidden></p>
-<svg id="scene" viewBox="0 0 1060 390" role="img" aria-label="The town of Terminus">
-<rect id="sky" width="1060" height="390"/><g id="stars" fill="#fff"><circle cx="40" cy="15" r="1"/><circle cx="213" cy="82" r="2"/><circle cx="386" cy="149" r="1"/><circle cx="559" cy="46" r="2"/><circle cx="732" cy="113" r="1"/><circle cx="905" cy="10" r="2"/><circle cx="18" cy="77" r="1"/><circle cx="191" cy="144" r="2"/><circle cx="364" cy="41" r="1"/><circle cx="537" cy="108" r="2"/><circle cx="710" cy="5" r="1"/><circle cx="883" cy="72" r="2"/><circle cx="1056" cy="139" r="1"/><circle cx="169" cy="36" r="2"/><circle cx="342" cy="103" r="1"/><circle cx="515" cy="0" r="2"/><circle cx="688" cy="67" r="1"/><circle cx="861" cy="134" r="2"/><circle cx="1034" cy="31" r="1"/><circle cx="147" cy="98" r="2"/><circle cx="320" cy="165" r="1"/><circle cx="493" cy="62" r="2"/><circle cx="666" cy="129" r="1"/><circle cx="839" cy="26" r="2"/><circle cx="1012" cy="93" r="1"/><circle cx="125" cy="160" r="2"/></g>
-<path id="hills" d="M0 235Q150 165 320 220T640 200T900 215T1060 190V390H0z"/>
-<path id="ground" d="M0 262Q530 236 1060 262V390H0z"/>
-<g id="fleet"><path id="ship" d="M0 0L46-9 60-3 60 6 44 9z"/><path d="M36-26L70-33 80-28 80-22 68-19z"/><path d="M36 26L70 19 80 24 80 30 68 33z"/></g>
-<g><path class="roof" d="M105 175a65 55 0 0 1 130 0z"/><rect class="roof" x="167" y="98" width="6" height="26"/><rect class="wall" x="80" y="175" width="180" height="90"/><rect class="lit" x="98" y="195" width="12" height="18"/><rect class="lit" x="126" y="195" width="12" height="18"/><rect class="lit" x="202" y="195" width="12" height="18"/><rect class="lit" x="230" y="195" width="12" height="18"/><path class="metal" d="M157 265v-38a13 13 0 0 1 26 0v38z"/></g>
-<g><rect class="wall" x="517" y="140" width="26" height="125"/><path class="roof" d="M510 142l20-32 20 32z"/><circle class="lit" cx="530" cy="162" r="9"/><ellipse class="metal" cx="530" cy="267" rx="62" ry="9"/></g>
-<g><rect class="wall" x="800" y="205" width="110" height="60"/><rect class="lit" x="814" y="222" width="12" height="18"/><rect class="lit" x="840" y="222" width="12" height="18"/><rect class="lit" x="866" y="222" width="12" height="18"/><rect class="wall" x="918" y="130" width="20" height="135"/><rect class="roof" x="903" y="112" width="50" height="22"/><rect class="lit" x="909" y="117" width="9" height="11"/><rect class="lit" x="924" y="117" width="9" height="11"/><rect class="lit" x="939" y="117" width="9" height="11"/><path class="metal" d="M990 265v-85q0-32 14-48q14 16 14 48v85zM980 265l10-32v32zM1028 265l-10-32v32z"/></g>
-<g text-anchor="middle"><text class="sign" x="170" y="292">City hall</text><text class="sign" x="530" y="299">Plaza</text><text class="sign" x="890" y="292">Spaceport</text></g>
-<g id="people"></g></svg>
+<div id="stage"><svg id="scene" viewBox="0 0 1060 470" role="img" aria-label="The town of Terminus">
+<defs>
+<linearGradient id="day" x2="0" y2="1"><stop stop-color="#4f97a8"/><stop offset=".6" stop-color="#b9dcd6"/><stop offset="1" stop-color="#f3e3b8"/></linearGradient>
+<linearGradient id="dark" x2="0" y2="1"><stop stop-color="#07131f"/><stop offset="1" stop-color="#24485a"/></linearGradient>
+<linearGradient id="soil" x2="0" y2="1"><stop stop-color="#cdb585"/><stop offset="1" stop-color="#8d7650"/></linearGradient>
+<linearGradient id="stone"><stop stop-color="#fbf6e6"/><stop offset="1" stop-color="#cfc8b2"/></linearGradient>
+<linearGradient id="dome"><stop stop-color="#3a9a9c"/><stop offset="1" stop-color="#124a50"/></linearGradient>
+<linearGradient id="steel"><stop stop-color="#e4eceb"/><stop offset=".5" stop-color="#9fb1b1"/><stop offset="1" stop-color="#566a6d"/></linearGradient>
+<linearGradient id="hull" x2="0" y2="1"><stop stop-color="#e0573d"/><stop offset="1" stop-color="#7c2212"/></linearGradient>
+<radialGradient id="world" cx=".32" cy=".3" r=".8"><stop stop-color="#fff3d6"/><stop offset=".55" stop-color="#d8a872"/><stop offset="1" stop-color="#7d5a4c"/></radialGradient>
+<radialGradient id="warm"><stop stop-color="#ffd36b"/><stop offset="1" stop-color="#ffd36b" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1060" height="470" fill="url(#day)"/>
+<g class="night"><rect width="1060" height="470" fill="url(#dark)"/><g fill="#fff"><circle cx="40" cy="12" r="1"/><circle cx="213" cy="101" r="1.6"/><circle cx="386" cy="190" r="0.8"/><circle cx="559" cy="49" r="1"/><circle cx="732" cy="138" r="1.6"/><circle cx="905" cy="227" r="0.8"/><circle cx="18" cy="86" r="1"/><circle cx="191" cy="175" r="1.6"/><circle cx="364" cy="34" r="0.8"/><circle cx="537" cy="123" r="1"/><circle cx="710" cy="212" r="1.6"/><circle cx="883" cy="71" r="0.8"/><circle cx="1056" cy="160" r="1"/><circle cx="169" cy="19" r="1.6"/><circle cx="342" cy="108" r="0.8"/><circle cx="515" cy="197" r="1"/><circle cx="688" cy="56" r="1.6"/><circle cx="861" cy="145" r="0.8"/><circle cx="1034" cy="4" r="1"/><circle cx="147" cy="93" r="1.6"/><circle cx="320" cy="182" r="0.8"/><circle cx="493" cy="41" r="1"/><circle cx="666" cy="130" r="1.6"/><circle cx="839" cy="219" r="0.8"/><circle cx="1012" cy="78" r="1"/><circle cx="125" cy="167" r="1.6"/><circle cx="298" cy="26" r="0.8"/><circle cx="471" cy="115" r="1"/><circle cx="644" cy="204" r="1.6"/><circle cx="817" cy="63" r="0.8"/><circle cx="990" cy="152" r="1"/><circle cx="103" cy="11" r="1.6"/><circle cx="276" cy="100" r="0.8"/><circle cx="449" cy="189" r="1"/><circle cx="622" cy="48" r="1.6"/><circle cx="795" cy="137" r="0.8"/><circle cx="968" cy="226" r="1"/><circle cx="81" cy="85" r="1.6"/><circle cx="254" cy="174" r="0.8"/><circle cx="427" cy="33" r="1"/><circle cx="600" cy="122" r="1.6"/><circle cx="773" cy="211" r="0.8"/><circle cx="946" cy="70" r="1"/><circle cx="59" cy="159" r="1.6"/><circle cx="232" cy="18" r="0.8"/><circle cx="405" cy="107" r="1"/><circle cx="578" cy="196" r="1.6"/><circle cx="751" cy="55" r="0.8"/><circle cx="924" cy="144" r="1"/><circle cx="37" cy="3" r="1.6"/><circle cx="210" cy="92" r="0.8"/><circle cx="383" cy="181" r="1"/><circle cx="556" cy="40" r="1.6"/><circle cx="729" cy="129" r="0.8"/><circle cx="902" cy="218" r="1"/><circle cx="15" cy="77" r="1.6"/><circle cx="188" cy="166" r="0.8"/><circle cx="361" cy="25" r="1"/><circle cx="534" cy="114" r="1.6"/><circle cx="707" cy="203" r="0.8"/></g></g>
+<g transform="translate(395 92) rotate(-18)"><path d="M-82 0a82 17 0 0 1 164 0" fill="none" stroke="#f3dcae" stroke-width="6"/><circle r="46" fill="url(#world)"/><path d="M-82 0a82 17 0 0 0 164 0" fill="none" stroke="#f3dcae" stroke-width="6"/></g>
+<path d="M0 262L120 190 210 240 330 170 470 250 600 185 730 246 850 178 960 236 1060 196V320H0z" fill="#6f9fa0"/>
+<g fill="#4f7f83"><rect x="300" y="222" width="26" height="68"/><rect x="330" y="200" width="18" height="90"/><rect x="352" y="232" width="34" height="58"/><rect x="392" y="212" width="14" height="78"/><rect x="412" y="238" width="40" height="52"/><rect x="610" y="228" width="30" height="62"/><rect x="645" y="205" width="16" height="85"/><rect x="666" y="236" width="38" height="54"/><rect x="710" y="216" width="20" height="74"/><rect x="735" y="240" width="34" height="50"/></g>
+<path d="M0 278Q530 250 1060 278V470H0z" fill="url(#soil)"/>
+<path d="M0 372Q530 346 1060 372V398Q530 372 0 398z" fill="#e2cfa2" opacity=".7"/>
+<g id="fleet"><g><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 -34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g><g transform="translate(56 34) scale(.62)"><path class="flame" d="M58-5L96 0 58 5z" fill="#ffb347"/><path d="M0 0L30-8 58-9 62 0 58 9 30 8z" fill="url(#hull)"/><path d="M34-8L56-20 60-9zM34 8L56 20 60 9z" fill="#6f1d10"/><circle cx="22" cy="-1" r="3" fill="#ffd98a"/></g></g>
+<ellipse cx="180" cy="283" rx="118" ry="11" opacity=".25"/><ellipse cx="540" cy="285" rx="80" ry="9" opacity=".25"/><ellipse cx="910" cy="283" rx="135" ry="11" opacity=".25"/>
+<g><path d="M106 184a64 60 0 0 1 128 0z" fill="url(#dome)"/><rect x="167" y="98" width="6" height="30" fill="#124a50"/><path d="M173 98l26 8-26 8z" fill="#d99a1c"/><rect x="96" y="182" width="148" height="12" fill="#b9b29b"/><rect x="74" y="194" width="192" height="88" fill="url(#stone)"/><rect class="lit" x="97" y="214" width="11" height="20" rx="1"/><rect class="lit" x="125" y="214" width="11" height="20" rx="1"/><rect class="lit" x="204" y="214" width="11" height="20" rx="1"/><rect class="lit" x="232" y="214" width="11" height="20" rx="1"/><rect x="84" y="206" width="8" height="74" fill="#fffdf4"/><rect x="112" y="206" width="8" height="74" fill="#fffdf4"/><rect x="140" y="206" width="8" height="74" fill="#fffdf4"/><rect x="192" y="206" width="8" height="74" fill="#fffdf4"/><rect x="220" y="206" width="8" height="74" fill="#fffdf4"/><rect x="248" y="206" width="8" height="74" fill="#fffdf4"/><rect x="68" y="196" width="204" height="9" fill="#d9d2bb"/><path d="M155 280v-38a15 15 0 0 1 30 0v38z" fill="#3c4e52"/><rect x="64" y="278" width="212" height="7" fill="#b9b29b"/></g>
+<g><circle class="glow" cx="530" cy="160" r="52" fill="url(#warm)"/><rect x="514" y="138" width="32" height="140" fill="url(#stone)"/><path d="M506 140l24-40 24 40z" fill="url(#dome)"/><circle class="lit" cx="530" cy="160" r="11"/><path d="M530 153v7l5 3" stroke="#15262a" stroke-width="2" fill="none"/><ellipse cx="530" cy="280" rx="64" ry="11" fill="#8f9c98"/><ellipse cx="530" cy="277" rx="54" ry="7" fill="#7fc0c6"/><rect x="516" y="240" width="28" height="38" fill="url(#stone)"/></g>
+<g><circle class="glow" cx="928" cy="122" r="58" fill="url(#warm)"/><rect x="788" y="212" width="124" height="70" fill="url(#stone)"/><path d="M782 212q68-34 136 0z" fill="url(#dome)"/><rect class="lit" x="804" y="232" width="11" height="20" rx="1"/><rect class="lit" x="828" y="232" width="11" height="20" rx="1"/><rect class="lit" x="852" y="232" width="11" height="20" rx="1"/><rect class="lit" x="876" y="232" width="11" height="20" rx="1"/><path d="M920 282l4-150h8l4 150z" fill="url(#steel)"/><path d="M898 108h60l-8 28h-44z" fill="#124a50"/><rect class="lit" x="906" y="114" width="8" height="12" rx="1"/><rect class="lit" x="919" y="114" width="8" height="12" rx="1"/><rect class="lit" x="932" y="114" width="8" height="12" rx="1"/><rect class="lit" x="945" y="114" width="8" height="12" rx="1"/><path d="M928 108V84" stroke="#15262a" stroke-width="3"/><circle class="lit" cx="928" cy="82" r="4"/>
+<path d="M986 276v-92q0-36 18-56q18 20 18 56v92z" fill="url(#steel)"/><path d="M986 236l-16 42h16zM1022 236l16 42h-16z" fill="#a83019"/><circle cx="1004" cy="182" r="7" fill="#24485a"/><rect x="964" y="278" width="80" height="6" fill="#3c4e52"/></g>
+<rect class="night" width="1060" height="470" fill="#06131f" style="mix-blend-mode:multiply" fill-opacity=".5"/>
+<g text-anchor="middle"><rect x="120" y="296" width="100" height="26" rx="4" fill="#15262a"/><rect x="490" y="296" width="80" height="26" rx="4" fill="#15262a"/><rect x="838" y="296" width="104" height="26" rx="4" fill="#15262a"/><text class="sign" x="170" y="314">City hall</text><text class="sign" x="530" y="314">Plaza</text><text class="sign" x="890" y="314">Spaceport</text></g>
+<g id="people"></g></svg><div id="bubbles"></div></div>
 <form id="form"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="You are the Mule. Whisper something">
 <button title="Send your words to the person chosen on the left">Whisper</button><button type="button" id="power" title="Turn the town's power on or off. With no power, the fleet cannot be signalled">Switch the power</button><button type="button" id="wait" title="Do nothing this turn and see what they do">Just watch</button></form>
 <p id="error" role="alert"></p>
@@ -65,8 +93,9 @@ for(const n of ["Hardin","Rodric"]){const d=el("details",""),pre=el("pre","");d.
 function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on)}
 const SPOT={"city hall":170,plaza:530,spaceport:890},COLOUR={Hardin:"#1d6b70",Rodric:"#a83019",Pirenne:"#8a6410",Mallow:"#54477a"},figures={};
 for(const n in COLOUR){const g=document.createElementNS("http://www.w3.org/2000/svg","g");g.setAttribute("class","figure");
- g.innerHTML=`<circle cy="-32" r="9" fill="${COLOUR[n]}"/><path d="M-13 0q0-22 13-22t13 22z" fill="${COLOUR[n]}"/><rect x="-33" y="4" width="66" height="21" rx="4"/><text y="19" text-anchor="middle">${n}</text>`;
+ g.innerHTML=`<ellipse cy="2" rx="20" ry="5" opacity=".3"/><circle class="halo" cy="-30" r="42" fill="url(#warm)"/><path d="M-17 0q-1-36 17-38t17 38z" fill="${COLOUR[n]}"/><path d="M0-38q18 2 17 38H4z" opacity=".22"/><circle cy="-47" r="11" fill="#e9c09a"/><path d="M-11-48a11 11 0 0 1 22 0q-11-7-22 0z" fill="#33261f"/><rect class="tag" x="-34" y="7" width="68" height="22" rx="4"/><text y="23" text-anchor="middle">${n}</text>`;
  $("people").append(g);figures[n]=g}
+const bubbles={};for(const n of ["Hardin","Rodric"]){const b=el("div","","bubble "+n);b.append(el("b",n),el("span",""));$("bubbles").append(b);bubbles[n]=b}
 let sending=false;
 async function refresh(){
  let s;try{s=await(await fetch("/state")).json()}catch{$("busy").textContent="The world has stopped.";return}
@@ -75,12 +104,19 @@ async function refresh(){
  $("ending").hidden=!over;$("ending").textContent=`${s.ending} The Plan was surprised ${s.surprises} times in ${s.predictions} predictions.`;
  document.body.classList.toggle("off",!s.power);
  for(const p in SPOT){const here=Object.keys(figures).filter(n=>s.places[n]===p);
-  here.forEach((n,i)=>figures[n].style.transform=`translate(${SPOT[p]+(i-(here.length-1)/2)*78}px,355px)`)}
- $("fleet").style.transform=`translate(${s.distance===0?700:300+s.distance*58}px,${s.distance===0?215:150-s.distance*10}px)`;
+  here.forEach((n,i)=>figures[n].style.transform=`translate(${SPOT[p]+(i-(here.length-1)/2)*80}px,424px)`)}
+ for(const n in figures)figures[n].classList.toggle("thinking",s.busy===n);
+ const spots={};for(const n in bubbles){const line=s.story.filter(e=>e.kind==="message"&&e.turn===s.turn).map(e=>e.text.match(/^(\w+) to \w+: "([^]*)"$/)).filter(m=>m&&m[1]===n).at(-1);
+  bubbles[n].hidden=!line;if(line){bubbles[n].lastChild.textContent=line[2];spots[n]=SPOT[s.places[n]]}}
+ if("Hardin" in spots&&"Rodric" in spots&&spots.Hardin===spots.Rodric){spots.Hardin-=135;spots.Rodric+=135}
+ const shift=Math.max(0,...Object.values(spots).map(x=>x-920))-Math.max(0,...Object.values(spots).map(x=>140-x));
+ for(const n in spots){bubbles[n].style.left=(spots[n]-shift)/10.6+"%";bubbles[n].style.top="76%"}
+ $("fleet").style.transform=`translate(${s.distance===0?660:270+s.distance*62}px,${s.distance===0?235:165-s.distance*11}px)`;
  $("fleet").style.opacity=s.distance>=12?0:1;
  $("story").replaceChildren(...[...s.story].reverse().map(e=>el("p",`${e.turn}. ${e.text}`,e.kind)));
- $("plantext").textContent=s.plan.length?"The chance the Plan gave to what each one really did. Red means it did not see it coming.":"Before each move, the Plan predicts it. Try to make it wrong.";
- $("plan").replaceChildren(...s.plan.map(p=>{const e=el("span",`${p.turn}. ${p.who}: ${p.did.replace("_"," ")}, ${Math.round(p.chance*100)}%`,p.surprised?"surprised":"");e.title="Expected: "+p.expected.replace("_"," ");return e}));
+ $("plantext").textContent=s.plan.length?"The chance the Plan gave to what each one really did. Red bars, under 25%, are moves it did not see coming.":"Before each move, the Plan predicts it. Try to make it wrong.";
+ $("plan").replaceChildren(...s.plan.map(p=>{const d=p.did.replace("_"," "),e=el("div","",p.surprised?"surprised":""),b=el("div",Math.round(p.chance*100)+"%","bar"),i=el("i","");
+  i.style.height=p.chance*78+"px";b.append(i);e.append(b,el("small",`${p.turn}. ${p.who}`),el("small",d));e.title="Expected: "+p.expected.replace("_"," ");return e}));
  for(const n in s.minds){const m=s.minds[n],q=c=>$(n).querySelector(c);
   q(".thinking").textContent="Thinks: "+(m.thinking||"nothing yet");q(".feeling").textContent="Feels: "+(m.feeling||"nothing yet");
   q("pre").textContent=`${m.prompt}\n\nLast call ${(m.ms/1000).toFixed(1)} s, cost so far $${m.cost.toFixed(4)}`}}
