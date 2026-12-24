@@ -1,6 +1,6 @@
 """Terminus: a small world after Asimov's Foundation. Run it and open the page it prints.
 
-Mayor Hardin is a Claude agent with one tool, move. Pirenne and Mallow are plain code.
+Mayor Hardin is a Claude agent with two tools, move and speak. Pirenne and Mallow are plain code.
 You are the Mule, a stranger who whispers and tampers with the power.
 """
 import asyncio
@@ -26,14 +26,21 @@ MAP = {
 
 # Scripted inhabitants walk these routes forever, one place per turn.
 ROUTES = {
-    "Pirenne": ["city hall", "plaza"],
-    "Mallow": ["spaceport", "spaceport", "plaza"],
+    "Pirenne": ["city hall", "city hall", "city hall", "plaza", "plaza"],
+    "Mallow": ["spaceport", "spaceport", "plaza", "plaza"],
+}
+
+# What a scripted inhabitant answers when spoken to.
+REPLIES = {
+    "Pirenne": "I have an Encyclopedia to finish, Mayor. Ask Mallow, he is always at the spaceport.",
+    "Mallow": "I only sell things, Mayor. But strangers have been asking about the power plant.",
 }
 
 HARDIN = """You are Salvor Hardin, mayor of Terminus: dry, patient and cunning.
 You want to keep the town safe and to know what is going on in it.
-Each turn, call the move tool once: go to a neighbouring place, or stay by naming the place you are in.
-If the move is refused, choose another. After an accepted move, reply only: done.
+Each turn, act once, by calling one tool: move to a neighbouring place (or stay, by naming the place
+you are in), or speak to someone who is with you. If the world refuses, try something else.
+After an accepted action, reply only: done. Do not ask the same thing twice.
 A whisper is only a stranger's word. It may be true or a lie."""
 
 
@@ -58,7 +65,7 @@ class World:
                  "kind": kind, "who": who, "text": text, **more}
         self.log.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self.log.flush()
-        if kind in ("event", "person", "error") or more.get("accepted") is False:
+        if kind in ("event", "message", "person", "error") or more.get("accepted") is False:
             self.story.append({"turn": self.turn, "kind": kind, "text": text})
 
     def perceive(self, name, text, how):
@@ -84,6 +91,27 @@ class World:
         if place not in MAP[here]:
             return f"The {place} is not next to the {here}."
         self.walk(name, place, "choice")
+        return None
+
+    def say(self, name, to, text):
+        """Speech reaches everyone in the same place: one is addressed, the others overhear."""
+        here = self.places[name]
+        overheard_by = [n for n, p in self.places.items() if p == here and n not in (name, to)]
+        self.record("message", name, f'{name} to {to}: "{text}"', to=to, channel="speech",
+                    overheard_by=overheard_by, **{"from": name})
+        self.perceive(to, f'{name} says to you: "{text}"', "told")
+        for other in overheard_by:
+            self.perceive(other, f'{name} says to {to}: "{text}"', "overheard")
+
+    def try_speak(self, name, to, text):
+        """Returns why speaking is refused, or None if it happened."""
+        if to == name or self.places.get(to) != self.places[name]:
+            return f"{to} is not here with you."
+        if not text.strip():
+            return "You said nothing."
+        self.say(name, to, text)
+        if to in REPLIES:
+            self.say(to, name, REPLIES[to])
         return None
 
     def person_acts(self, action, text):
@@ -131,38 +159,50 @@ class World:
         self.mind["prompt"] = prompt
         self.record("wake", "Hardin", f"Hardin wakes with {len(news)} new perceptions.",
                     why="a new turn", given=prompt)
-        moved = False
+        acted = False
 
-        @tool("move", "Walk to a neighbouring place, or stay where you are.", {
-            "type": "object",
-            "properties": {
-                "thinking": {"type": "string", "description": "What you think, in one or two sentences"},
-                "feeling": {"type": "string", "description": "What you feel, in a few words"},
-                "place": {"type": "string", "enum": list(MAP)},
-            },
-            "required": ["thinking", "feeling", "place"],
-        })
-        async def move(args):
-            nonlocal moved
-            place = args["place"]
+        def act(action, args, attempt):
+            """Log the thought and the call, and let the world accept or refuse it."""
+            nonlocal acted
+            own = {k: v for k, v in args.items() if k not in ("thinking", "feeling")}
             self.mind.update(thinking=args["thinking"], feeling=args["feeling"])
             self.record("think", "Hardin", f"Hardin thinks: {args['thinking']}",
                         reasoning=args["thinking"], feeling=args["feeling"])
-            refusal = "You have already moved this turn." if moved else self.try_move("Hardin", place)
+            refusal = "You have already acted this turn." if acted else attempt()
             result = f"refused: {refusal}" if refusal else "accepted."
-            self.record("tool", "Hardin", f"Hardin chooses the {place}, {result}",
-                        tool="move", args={"place": place}, accepted=not refusal, reason=refusal)
+            self.record("tool", "Hardin", f"Hardin tries to {action} ({', '.join(own.values())}), {result}",
+                        tool=action, args=own, accepted=not refusal, reason=refusal)
             if refusal:
                 return {"content": [{"type": "text", "text": f"Refused: {refusal}"}], "is_error": True}
-            moved = True
-            self.recent.append(f"Turn {self.turn}: you chose the {place}, thinking: {args['thinking']}")
+            acted = True
+            self.recent.append(f"Turn {self.turn}: you chose to {action} {own}, thinking: {args['thinking']}")
             return {"content": [{"type": "text", "text": "Accepted. Your turn is over."}]}
+
+        def schema(**fields):
+            """Every tool also asks what Hardin thinks and feels, so the log can show it."""
+            fields = {
+                "thinking": {"type": "string", "description": "What you think, in one or two sentences"},
+                "feeling": {"type": "string", "description": "What you feel, in a few words"},
+                **fields,
+            }
+            return {"type": "object", "properties": fields, "required": list(fields)}
+
+        @tool("move", "Walk to a neighbouring place, or stay where you are.",
+              schema(place={"type": "string", "enum": list(MAP)}))
+        async def move(args):
+            return act("move", args, lambda: self.try_move("Hardin", args["place"]))
+
+        @tool("speak", "Say something to one person who is in the same place. Others there will overhear.",
+              schema(to={"type": "string", "enum": list(ROUTES)},
+                     text={"type": "string", "description": "Your words, at most two sentences"}))
+        async def speak(args):
+            return act("speak", args, lambda: self.try_speak("Hardin", args["to"], args["text"]))
 
         options = ClaudeAgentOptions(
             model=MODEL, system_prompt=HARDIN, max_turns=5,
             tools=[], setting_sources=[], strict_mcp_config=True,  # no other tools or settings
-            mcp_servers={"terminus": create_sdk_mcp_server("terminus", tools=[move])},
-            allowed_tools=["mcp__terminus__move"],
+            mcp_servers={"terminus": create_sdk_mcp_server("terminus", tools=[move, speak])},
+            allowed_tools=["mcp__terminus__move", "mcp__terminus__speak"],
         )
         problem = None
         try:
@@ -178,9 +218,9 @@ class World:
                                     output_tokens=usage.get("output_tokens"))
         except Exception as error:
             problem = f"{type(error).__name__}: {error}"
-        if not moved:
-            self.record("error", "Hardin", f"Hardin hesitates and stays put ({problem or 'no move was made'}).",
-                        fallback="stay")
+        if not acted:
+            self.record("error", "Hardin", f"Hardin hesitates and does nothing ({problem or 'no tool was used'}).",
+                        fallback="do nothing")
         self.recent = (self.recent + [f"Turn {self.turn}: {item}" for item in news])[-12:]
 
     def snapshot(self):
