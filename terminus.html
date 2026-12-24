@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminus</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1000px;padding:20px;background:#d9e3df;color:#15262a;font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",sans-serif}
+h1,h2{font-family:Futura,"Century Gothic","Avenir Next",sans-serif;font-weight:600;margin:0}
+h1{font-size:30px}h2{font-size:18px;margin-bottom:8px}
+header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bottom:14px}
+#busy{color:#a83019;font-weight:600}
+#map{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.place{background:#edf2ef;border-radius:6px;padding:14px;min-height:130px;transition:background .5s}
+.off .place{background:#93a5a4}
+.who{display:block;width:fit-content;margin-top:6px;padding:2px 12px;border-radius:14px;color:#fff;background:#4c6165}
+.who.Hardin{background:#1d6b70;font-weight:600}
+form{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px}
+input{flex:1 1 240px}
+input,button{font:inherit;padding:9px 14px;border-radius:4px;border:1px solid #4c6165;background:#fff;color:#15262a}
+button{background:#15262a;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:wait}
+:focus-visible{outline:3px solid #d99a1c;outline-offset:1px}
+#error{color:#a83019;min-height:1.5em;margin:0 0 8px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;align-items:start}
+section{background:#edf2ef;border-radius:6px;padding:16px;overflow-wrap:anywhere}
+section p{margin:0 0 8px}
+#story{max-height:320px;overflow:auto}.person{color:#a83019;font-weight:600}
+pre{white-space:pre-wrap;font-size:13px}
+</style></head><body>
+<header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
+<div id="map"></div>
+<form id="form"><input id="text" maxlength="300" autocomplete="off" aria-label="Whisper to Hardin" placeholder="You are the Mule. Whisper something to Hardin">
+<button>Whisper</button><button type="button" id="power">Switch the power</button><button type="button" id="wait">Just watch</button></form>
+<p id="error" role="alert"></p>
+<div class="cols"><section><h2>What has happened</h2><div id="story"></div></section>
+<section><h2>Inside Hardin's mind</h2><p id="thinking"></p><p id="feeling"></p>
+<details><summary>What Hardin was told, and the cost</summary><pre id="prompt"></pre><p id="cost"></p></details></section></div>
+<script>
+const $=id=>document.getElementById(id);
+function el(tag,text,cls=""){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
+function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on)}
+let sending=false;
+async function refresh(){
+ let s;try{s=await(await fetch("/state")).json()}catch{$("busy").textContent="The world has stopped.";return}
+ $("status").textContent=`Turn ${s.turn}, power ${s.power?"on":"off"}`;
+ $("busy").textContent=s.busy?"Hardin is thinking…":"";lock(sending||s.busy);
+ document.body.classList.toggle("off",!s.power);
+ $("map").replaceChildren(...["city hall","plaza","spaceport"].map(p=>{const d=el("div","","place");d.append(el("h2",p[0].toUpperCase()+p.slice(1)));
+  for(const n in s.places)if(s.places[n]===p)d.append(el("span",n,"who "+n));return d}));
+ $("story").replaceChildren(...[...s.story].reverse().map(e=>el("p",`${e.turn}. ${e.text}`,e.kind)));
+ $("thinking").textContent="Thinks: "+(s.mind.thinking||"nothing yet");$("feeling").textContent="Feels: "+(s.mind.feeling||"nothing yet");
+ $("prompt").textContent=s.mind.prompt;$("cost").textContent=`Last call ${(s.mind.ms/1000).toFixed(1)} s. This run has cost $${s.mind.cost.toFixed(4)}.`}
+async function act(action){sending=true;lock(true);$("error").textContent="";
+ try{const r=await fetch("/act",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,text:$("text").value})});
+  const d=await r.json();if(d.error)$("error").textContent=d.error;else if(action==="whisper")$("text").value=""}
+ catch{$("error").textContent="Could not reach the world."}
+ sending=false;refresh()}
+$("form").onsubmit=e=>{e.preventDefault();act("whisper")};$("power").onclick=()=>act("power");$("wait").onclick=()=>act("wait");
+refresh();setInterval(refresh,1000);
+</script></body></html>
