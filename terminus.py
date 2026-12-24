@@ -2,6 +2,7 @@
 
 Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Both can move and
 speak; only Rodric can signal the war fleet. Pirenne, Mallow and the fleet are plain code.
+The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
 You are the Mule, a stranger who whispers and tampers with the power.
 """
 import asyncio
@@ -12,11 +13,14 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import ollama
 from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, create_sdk_mcp_server, query, tool
 
 HERE = Path(__file__).parent
 PORT = 8010
 MODEL = "claude-haiku-5-5"
+PLAN_MODEL = "d3:2b"
+SURPRISE = 0.25  # an action the Plan gave less than this surprises it
 
 # Which places are next to each other.
 MAP = {
@@ -56,6 +60,13 @@ AGENTS = {
     },
 }
 
+# What each tool does, in words the Plan can choose between.
+ACTIONS = {
+    "move": "walk to another place, or stay and watch",
+    "speak": "talk to someone in the same place",
+    "signal_fleet": "send an order to the war fleet",
+}
+
 RULES = """
 Each turn, act once, by calling one tool. If the world refuses, try something else.
 After an accepted action, reply only: done. Do not ask or say the same thing twice.
@@ -78,6 +89,7 @@ class World:
         # news: perceived since last waking. recent: what the agent still remembers.
         self.minds = {name: {"news": [], "recent": [], "thinking": "", "feeling": "", "prompt": "",
                              "ms": 0, "cost": 0} for name in AGENTS}
+        self.plan = []    # what the Plan expected, and what happened
         self.busy = ""    # who is thinking now
         self.story = []   # what the page shows
         self.record("event", "world", "Morning on Terminus. A war fleet from Anacreon is on its way.", cause="start")
@@ -203,6 +215,33 @@ class World:
             self.busy = ""
             return None
 
+    def predict(self, name, prompt):
+        """Ask d3 what this agent will do. Returns a probability per action, or None if d3 fails."""
+        question = f"What does {name} do next?"
+        try:
+            answer = ollama.Client(timeout=40).systemone(
+                model=PLAN_MODEL, state=f"{AGENTS[name]['persona']}\n\n{prompt}",
+                questions={"next": {"type": "choice", "instructions": question,
+                                    "criteria": {t: ACTIONS[t] for t in AGENTS[name]["tools"]}}},
+            ).answers["next"]
+        except Exception as error:
+            self.record("error", "Plan", f"The Plan is silent about {name} ({error}).", fallback="no prediction")
+            return None
+        self.record("decide", "Plan", f"The Plan expects {name} to {answer.choice} "
+                    f"({answer.probabilities[answer.choice]:.0%}).", about=name, model=PLAN_MODEL,
+                    question=question, probabilities=answer.probabilities, escalated=False)
+        return answer.probabilities
+
+    def compare(self, name, odds, did):
+        """Compare the Plan's prediction with what the agent really did."""
+        chance = odds[did]
+        surprised = chance < SURPRISE
+        self.plan.append({"turn": self.turn, "who": name, "did": did, "chance": chance,
+                          "expected": max(odds, key=odds.get), "surprised": surprised})
+        if surprised:
+            self.record("event", "Plan", f"The Plan did not foresee this: {name} chose to {did} ({chance:.0%}).",
+                        cause="surprise")
+
     async def wake(self, name):
         me, mind, here = AGENTS[name], self.minds[name], self.places[name]
         news, mind["news"] = mind["news"], []
@@ -217,7 +256,8 @@ class World:
         mind["prompt"] = prompt
         self.record("wake", name, f"{name} wakes with {len(news)} new perceptions.",
                     why="a new turn", given=prompt)
-        acted = False
+        odds = self.predict(name, prompt)
+        acted = None  # the accepted action, once there is one
 
         def act(action, args, attempt):
             """Log the thought and the call, and let the world accept or refuse it."""
@@ -232,7 +272,7 @@ class World:
                         tool=action, args=own, accepted=not refusal, reason=refusal)
             if refusal:
                 return {"content": [{"type": "text", "text": f"Refused: {refusal}"}], "is_error": True}
-            acted = True
+            acted = action
             mind["recent"].append(f"Turn {self.turn}: you chose to {action} {own}, thinking: {args['thinking']}")
             return {"content": [{"type": "text", "text": "Accepted. Your turn is over."}]}
 
@@ -285,6 +325,8 @@ class World:
         if not acted:
             self.record("error", name, f"{name} hesitates and does nothing ({problem or 'no tool was used'}).",
                         fallback="do nothing")
+        elif odds:
+            self.compare(name, odds, acted)
         mind["recent"] = (mind["recent"] + [f"Turn {self.turn}: {item}" for item in news])[-12:]
 
     def fleet_text(self):
@@ -297,6 +339,7 @@ class World:
     def snapshot(self):
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
                 "fleet": self.fleet_text(), "busy": self.busy, "story": self.story[-60:],
+                "plan": self.plan[-12:],
                 "minds": {name: dict(mind) for name, mind in self.minds.items()}}
 
 

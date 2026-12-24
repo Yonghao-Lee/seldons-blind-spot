@@ -24,6 +24,10 @@ button{background:#15262a;color:#fff;cursor:pointer}button:disabled{opacity:.45;
 section{background:#edf2ef;border-radius:6px;padding:16px;overflow-wrap:anywhere}
 section p{margin:0 0 8px}
 #story{max-height:320px;overflow:auto}.person{color:#a83019;font-weight:600}
+#planbox{margin-bottom:16px}
+#plan{display:flex;flex-wrap:wrap;gap:8px}
+#plan span{border:1px solid #4c6165;border-radius:4px;padding:3px 10px;font-size:14px}
+#plan .surprised{background:#a83019;border-color:#a83019;color:#fff}
 pre{white-space:pre-wrap;font-size:13px}
 </style></head><body>
 <header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
@@ -31,6 +35,7 @@ pre{white-space:pre-wrap;font-size:13px}
 <form id="form"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="You are the Mule. Whisper something">
 <button>Whisper</button><button type="button" id="power">Switch the power</button><button type="button" id="wait">Just watch</button></form>
 <p id="error" role="alert"></p>
+<section id="planbox"><h2>Seldon's Plan</h2><p id="plantext"></p><div id="plan"></div></section>
 <div class="cols"><section><h2>What has happened</h2><div id="story"></div></section>
 <section id="Hardin"></section><section id="Rodric"></section></div>
 <script>
@@ -48,6 +53,8 @@ async function refresh(){
  $("map").replaceChildren(...["city hall","plaza","spaceport"].map(p=>{const d=el("div","","place");d.append(el("h2",p[0].toUpperCase()+p.slice(1)));
   for(const n in s.places)if(s.places[n]===p)d.append(el("span",n,"who "+n));return d}));
  $("story").replaceChildren(...[...s.story].reverse().map(e=>el("p",`${e.turn}. ${e.text}`,e.kind)));
+ $("plantext").textContent=s.plan.length?"The chance the Plan gave to what each one really did. Red means it did not see it coming.":"Before each move, the Plan predicts it. Try to make it wrong.";
+ $("plan").replaceChildren(...s.plan.map(p=>{const e=el("span",`${p.turn}. ${p.who}: ${p.did.replace("_"," ")}, ${Math.round(p.chance*100)}%`,p.surprised?"surprised":"");e.title="Expected: "+p.expected.replace("_"," ");return e}));
  for(const n in s.minds){const m=s.minds[n],q=c=>$(n).querySelector(c);
   q(".thinking").textContent="Thinks: "+(m.thinking||"nothing yet");q(".feeling").textContent="Feels: "+(m.feeling||"nothing yet");
   q("pre").textContent=`${m.prompt}\n\nLast call ${(m.ms/1000).toFixed(1)} s, cost so far $${m.cost.toFixed(4)}`}}
