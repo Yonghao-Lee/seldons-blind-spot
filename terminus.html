@@ -24,6 +24,7 @@ button{background:#15262a;color:#fff;cursor:pointer}button:disabled{opacity:.45;
 section{background:#edf2ef;border-radius:6px;padding:16px;overflow-wrap:anywhere}
 section p{margin:0 0 8px}
 #story{max-height:320px;overflow:auto}.person{color:#a83019;font-weight:600}
+#ending{margin:0 0 14px;padding:14px 16px;border-radius:6px;background:#15262a;color:#fff;font-size:19px}
 #planbox{margin-bottom:16px}
 #plan{display:flex;flex-wrap:wrap;gap:8px}
 #plan span{border:1px solid #4c6165;border-radius:4px;padding:3px 10px;font-size:14px}
@@ -31,6 +32,7 @@ section p{margin:0 0 8px}
 pre{white-space:pre-wrap;font-size:13px}
 </style></head><body>
 <header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
+<p id="ending" role="status" hidden></p>
 <div id="map"></div>
 <form id="form"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="You are the Mule. Whisper something">
 <button>Whisper</button><button type="button" id="power">Switch the power</button><button type="button" id="wait">Just watch</button></form>
@@ -48,7 +50,8 @@ let sending=false;
 async function refresh(){
  let s;try{s=await(await fetch("/state")).json()}catch{$("busy").textContent="The world has stopped.";return}
  $("status").textContent=`Turn ${s.turn}, power ${s.power?"on":"off"}, fleet ${s.fleet}`;
- $("busy").textContent=s.busy?s.busy+" is thinking…":"";lock(sending||!!s.busy);
+ $("busy").textContent=s.busy?s.busy+" is thinking…":"";const over=!!s.ending&&!s.busy;lock(sending||!!s.busy||over);
+ $("ending").hidden=!over;$("ending").textContent=`${s.ending} The Plan was surprised ${s.surprises} times in ${s.predictions} predictions.`;
  document.body.classList.toggle("off",!s.power);
  $("map").replaceChildren(...["city hall","plaza","spaceport"].map(p=>{const d=el("div","","place");d.append(el("h2",p[0].toUpperCase()+p.slice(1)));
   for(const n in s.places)if(s.places[n]===p)d.append(el("span",n,"who "+n));return d}));

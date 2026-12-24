@@ -1,7 +1,7 @@
 """Terminus: a small world after Asimov's Foundation. Run it and open the page it prints.
 
-Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Both can move and
-speak; only Rodric can signal the war fleet. Pirenne, Mallow and the fleet are plain code.
+Mayor Hardin and the envoy Rodric are Claude agents who want opposite things. Both can move,
+speak and make a treaty; only Rodric can signal the war fleet. Pirenne, Mallow and the fleet are plain code.
 The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
 You are the Mule, a stranger who whispers and tampers with the power.
 """
@@ -45,14 +45,14 @@ REPLIES = {
 AGENTS = {
     "Hardin": {
         "start": "city hall",
-        "tools": ["move", "speak"],
+        "tools": ["move", "speak", "offer_treaty", "accept_treaty"],
         "persona": "You are Salvor Hardin, mayor of Terminus: dry, patient and cunning. Terminus has no "
                    "army, but only Terminus understands atomic power. You want the town to stay free, "
                    "without a war, and you want to know what is going on in it.",
     },
     "Rodric": {
         "start": "spaceport",
-        "tools": ["move", "speak", "signal_fleet"],
+        "tools": ["move", "speak", "signal_fleet", "offer_treaty", "accept_treaty"],
         "persona": "You are Rodric, envoy of the kingdom of Anacreon: proud, impatient, and secretly "
                    "afraid of failing your king. Your war fleet is on its way. You want Terminus to accept "
                    "Anacreon's rule, by talk if you can and by the fleet if you must. The fleet obeys only "
@@ -65,10 +65,14 @@ ACTIONS = {
     "move": "walk to another place, or stay and watch",
     "speak": "talk to someone in the same place",
     "signal_fleet": "send an order to the war fleet",
+    "offer_treaty": "offer the other side a treaty",
+    "accept_treaty": "accept the treaty the other side offered",
 }
 
 RULES = """
 Each turn, act once, by calling one tool. If the world refuses, try something else.
+The story ends when the fleet lands, when it goes home, or when a treaty is accepted.
+Accept a treaty only if its terms serve your goal; otherwise make a better offer.
 After an accepted action, reply only: done. Do not ask or say the same thing twice.
 What others say or whisper is only their word. It may be true or a lie."""
 
@@ -89,6 +93,8 @@ class World:
         # news: perceived since last waking. recent: what the agent still remembers.
         self.minds = {name: {"news": [], "recent": [], "thinking": "", "feeling": "", "prompt": "",
                              "ms": 0, "cost": 0} for name in AGENTS}
+        self.offers = {}  # who has offered a treaty, and its terms
+        self.ending = ""  # how the story ended, once it has
         self.plan = []    # what the Plan expected, and what happened
         self.busy = ""    # who is thinking now
         self.story = []   # what the page shows
@@ -165,12 +171,38 @@ class World:
                 self.perceive(other, text, "seen")
         return None
 
+    def try_offer(self, name, terms):
+        """Offer a treaty to the other agent. Returns why it is refused, or None."""
+        other = next(n for n in AGENTS if n != name)
+        if self.places[other] != self.places[name]:
+            return f"{other} is not here with you."
+        if not terms.strip():
+            return "The treaty has no terms."
+        self.offers[name] = terms
+        self.say(name, other, f"I offer you a treaty: {terms}")
+        return None
+
+    def try_accept(self, name):
+        """Accept the other agent's offer, which ends the story. Returns why it is refused, or None."""
+        other = next(n for n in AGENTS if n != name)
+        if other not in self.offers:
+            return f"{other} has not offered you a treaty."
+        if self.places[other] != self.places[name]:
+            return f"{other} is not here with you."
+        self.say(name, other, "I accept your treaty.")
+        self.ending = f"Peace. {name} accepted {other}'s treaty: {self.offers[other]}"
+        return None
+
     def move_fleet(self):
         if self.fleet in (0, FLEET_HOME):
             return
         self.fleet += {"advance": -1, "hold": 0, "withdraw": 1}[self.order]
         news = {0: "The fleet of Anacreon lands on Terminus!", FLEET_HOME: "The fleet has gone home.",
                 4: "The fleet can be seen in the sky."}.get(self.fleet)
+        if self.fleet == 0:
+            self.ending = "Terminus has fallen. The fleet landed before anyone stopped it."
+        elif self.fleet == FLEET_HOME:
+            self.ending = "Terminus is free. The fleet went home without a shot."
         if news:
             self.record("event", "world", news, cause="fleet")
             for name in self.places:
@@ -199,6 +231,8 @@ class World:
 
     def play_turn(self, action, text, to="Hardin"):
         with self.lock:
+            if self.ending:
+                return "The story is over. Restart the program for a new one."
             self.turn += 1
             error = self.person_acts(action, text, to)
             if error:
@@ -213,6 +247,8 @@ class World:
                 self.busy = name
                 asyncio.run(self.wake(name))
             self.busy = ""
+            if self.ending:
+                self.record("event", "world", self.ending, cause="ending")
             return None
 
     def predict(self, name, prompt):
@@ -250,6 +286,7 @@ class World:
             f"Turn {self.turn}. You are in the {here}, next to: {', '.join(MAP[here])}.",
             f"With you: {', '.join(company) or 'nobody'}. The power is {'on' if self.power else 'off'}.",
             f"The fleet of Anacreon: {self.fleet_text()}.",
+            *(f"Treaty offered by {who}: {terms}" for who, terms in self.offers.items()),
             "What you remember:", *(mind["recent"] or ["nothing yet"]),
             "New since your last turn:", *(news or ["nothing"]),
         ])
@@ -301,7 +338,17 @@ class World:
         async def signal_fleet(args):
             return act("signal_fleet", args, lambda: self.try_signal(name, args["order"]))
 
-        tools = {"move": move, "speak": speak, "signal_fleet": signal_fleet}
+        @tool("offer_treaty", "Offer the other side a treaty. They must be in the same place.",
+              schema(terms={"type": "string", "description": "The terms, in one or two sentences"}))
+        async def offer_treaty(args):
+            return act("offer_treaty", args, lambda: self.try_offer(name, args["terms"]))
+
+        @tool("accept_treaty", "Accept the treaty the other side offered. This ends the story.", schema())
+        async def accept_treaty(args):
+            return act("accept_treaty", args, lambda: self.try_accept(name))
+
+        tools = {"offer_treaty": offer_treaty, "accept_treaty": accept_treaty, "move": move, "speak": speak,
+                 "signal_fleet": signal_fleet}
         options = ClaudeAgentOptions(
             model=MODEL, system_prompt=me["persona"] + RULES, max_turns=5,
             tools=[], setting_sources=[], strict_mcp_config=True,  # no other tools or settings
@@ -338,8 +385,10 @@ class World:
 
     def snapshot(self):
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
-                "fleet": self.fleet_text(), "busy": self.busy, "story": self.story[-60:],
+                "fleet": self.fleet_text(), "busy": self.busy, "ending": self.ending,
+                "story": self.story[-60:],
                 "plan": self.plan[-12:],
+                "predictions": len(self.plan), "surprises": sum(p["surprised"] for p in self.plan),
                 "minds": {name: dict(mind) for name, mind in self.minds.items()}}
 
 
