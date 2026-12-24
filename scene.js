@@ -8,6 +8,7 @@ import {EffectComposer} from "/assets/three/addons/postprocessing/EffectComposer
 import {RenderPass} from "/assets/three/addons/postprocessing/RenderPass.js";
 import {UnrealBloomPass} from "/assets/three/addons/postprocessing/UnrealBloomPass.js";
 import {OutputPass} from "/assets/three/addons/postprocessing/OutputPass.js";
+import {ShaderPass} from "/assets/three/addons/postprocessing/ShaderPass.js";
 
 const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const PLACES = {"city hall": -44, plaza: 0, spaceport: 44}, STREET = 7, PLANT = -24, TAU = Math.PI * 2;
@@ -23,7 +24,7 @@ const canvas = document.getElementById("scene");
 const renderer = new T.WebGLRenderer({canvas, antialias: false, powerPreference: "high-performance"});
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.toneMapping = T.ACESFilmicToneMapping;
 const scene = new T.Scene(); scene.fog = new T.Fog("#88a", 90, 420);
-const camera = new T.PerspectiveCamera(42, 1, .5, 900);
+const camera = new T.PerspectiveCamera(42, 1, 1, 900);
 
 // ---------- making things ----------
 const mat = (color, more = {}) => new T.MeshStandardMaterial({color, roughness: .82, ...more});
@@ -49,8 +50,10 @@ function height(x, z) {
 {
   const g = new T.PlaneGeometry(340, 220, 150, 100).rotateX(-Math.PI / 2).translate(0, 0, -48).toNonIndexed(), p = g.attributes.position, colors = [], c = new T.Color();
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)) - .06);
-  for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, k = rnd() * .06; c.set(y < -.5 ? "#e5cf9a" : y < 7 ? "#7fa65a" : y < 16 ? "#7b7f6c" : "#e8eef0").offsetHSL(0, 0, k - .03); for (let j = 0; j < 3; j++) colors.push(c.r, c.g, c.b); }
-  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3)); g.computeVertexNormals(); const land = new T.Mesh(g, mat("#ffffff", {vertexColors: true, flatShading: true, roughness: 1})); land.receiveShadow = true; scene.add(land);
+  for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, k = rnd() * .06; c.set(y < 7 ? "#7fa65a" : y < 16 ? "#7b7f6c" : "#e8eef0").offsetHSL(0, 0, k - .03); for (let j = 0; j < 3; j++) colors.push(c.r, c.g, c.b); }
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3)); g.computeVertexNormals(); const ground = mat("#ffffff", {vertexColors: true, flatShading: true, roughness: 1}), land = new T.Mesh(g, ground);
+  ground.onBeforeCompile = s => { s.vertexShader = "varying float high;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n high = position.y;"); s.fragmentShader = "varying float high;\n" + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb = mix(vec3(.78, .62, .32), diffuseColor.rgb, smoothstep(-.75, -.7, high));"); };
+  land.receiveShadow = true; scene.add(land);
 }
 const waves = {value: 0};
 {
@@ -66,10 +69,12 @@ scene.add(Object.assign(new T.Mesh(new T.SphereGeometry(700, 32, 20), new T.Shad
     float h(vec3 p){ return fract(sin(dot(p, vec3(12.98, 78.23, 37.71))) * 43758.5); }
     void main(){ vec3 n = normalize(d); float y = n.y; vec3 c = mix(low, mid, smoothstep(-.02, .2, y)); c = mix(c, top, smoothstep(.14, .7, y));
       float s = max(dot(n, normalize(sun)), 0.); c += vec3(1., .75, .45) * (pow(s, 900.) * 5. + pow(s, 40.) * .35) * (1. - night);
+      vec3 su = normalize(sun), e1 = normalize(cross(su, vec3(0., 1., .01))), e2 = cross(e1, su); float ang = atan(dot(n, e2), dot(n, e1));  // printed sunbeams
+      c *= 1. + (smoothstep(-.12, .12, sin(ang * 13. + t * .02)) - .5) * mix(.2, .12, night) * smoothstep(1., .93, dot(n, su));
       vec3 q = floor(n * 190.); float r = h(q); c += step(.9965, r) * smoothstep(.5, .12, length(fract(n * 190.) - .5)) * night * (.6 + .4 * sin(t * 2. + r * 900.)) * smoothstep(.02, .2, y) * 1.4;
       gl_FragColor = vec4(c, 1.); }`})), {renderOrder: -2}));
 {
-  const g = group(120, 92, -330); g.rotation.z = -.38; g.rotation.x = .22;
+  const g = group(112, 88, -330); g.scale.setScalar(1.25); g.rotation.z = -.38; g.rotation.x = .22;
   put(new T.SphereGeometry(40, 48, 32), new T.MeshLambertMaterial({fog: false, emissive: "#6b4a3a", emissiveIntensity: .55, map: painted(8, 256, (k, w, h) => { for (let y = 0; y < h; y++) { k.fillStyle = `hsl(${26 + Math.sin(y * .21) * 9} 52% ${62 + Math.sin(y * .13) * 9 + Math.sin(y * .57) * 5}%)`; k.fillRect(0, y, w, 1); } })}), 0, 0, 0, g).castShadow = false;
   const ring = new T.RingGeometry(52, 86, 96), uv = ring.attributes.uv, p = ring.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - 52) / 34, .5);
   const bands = painted(256, 4, (k, w) => { for (let x = 0; x < w; x++) { k.fillStyle = `rgba(250,226,184,${.25 + .5 * Math.abs(Math.sin(x * .09) * Math.cos(x * .031))})`; k.fillRect(x, 0, 1, 4); } });
@@ -164,11 +169,20 @@ function dye(rig, from, to, hue, lift = 1) {
     g.putImageData(d, 0, 0); const m = o.material.clone(); m.map = new T.CanvasTexture(k); m.map.flipY = false; m.map.colorSpace = T.SRGBColorSpace; done.set(o.material, m); } o.material = done.get(o.material); });
 }
 const HELD = /Shield|Sword|Axe|Mug|Knife|Crossbow|Throw|Wand|Staff|Spellbook|Offhand/;
-const CAST = {Hardin: {file: "Mage", hide: /Hat/, dye: [225, 300, 182, 1.15], color: "#4fd0c8"}, Rodric: {file: "Knight", color: "#ff6a4a"}, Pirenne: {file: "Barbarian", hide: /Hat/, dye: [185, 235, 40, 1.15], color: "#f0bb4a"}, Mallow: {file: "Rogue_Hooded", dye: [80, 180, 268, 1.05], color: "#b492ff"}};
+const CAST = {Hardin: {file: "Mage", hide: /Hat/, wear: "chain", dye: [225, 300, 182, 1.15], color: "#4fd0c8"}, Rodric: {file: "Knight", hide: /Helmet/, wear: "bubble", color: "#ff6a4a"}, Pirenne: {file: "Barbarian", hide: /Hat/, wear: "scholar", dye: [185, 235, 40, 1.15], color: "#f0bb4a"}, Mallow: {file: "Rogue_Hooded", dye: [80, 180, 268, 1.05], color: "#b492ff"}};
+const WEAR = {  // small things that make each one themselves
+  bubble(rig) {  // a space traveller's glass helmet
+    const head = rig.getObjectByName("head"), glass = new T.ShaderMaterial({transparent: true, depthWrite: false, vertexShader: "varying vec3 n, e; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); e = normalize(-p.xyz); gl_Position = projectionMatrix * p; }", fragmentShader: "varying vec3 n, e; void main(){ float f = pow(1. - abs(dot(n, e)), 2.2), s = smoothstep(.93, .96, dot(n, normalize(vec3(-.5, .6, .62)))); gl_FragColor = vec4(mix(vec3(.55, .85, .95), vec3(1.), s), .07 + f * .75 + s * .75); }"});
+    put(new T.SphereGeometry(.74, 32, 24), glass, 0, .5, .02, head).castShadow = false; put(new T.TorusGeometry(.52, .075, 10, 36).rotateX(Math.PI / 2), GOLD, 0, -.03, .02, head); tube(.02, .02, .34, DARK, .3, 1.16, 0, head, 8); put(new T.SphereGeometry(.06, 12, 8), mat("#ff5a3a", {emissive: "#ff3a20", emissiveIntensity: 2}), .3, 1.53, 0, head); },
+  scholar(rig) {  // spectacles and a scholar's cap
+    const head = rig.getObjectByName("head"), cap = mat("#2b2447"); for (const s of [-1, 1]) put(new T.TorusGeometry(.13, .022, 8, 28), GOLD, s * .19, .4, .52, head); const bridge = put(new T.CylinderGeometry(.018, .018, .12, 6).rotateZ(Math.PI / 2), GOLD, 0, .42, .54, head); bridge.castShadow = false;
+    tube(.44, .5, .2, cap, 0, .86, -.03, head, 24); const top = box(1.05, .06, 1.05, cap, 0, 1.06, -.03, head); top.rotation.y = Math.PI / 4; tube(.02, .02, .36, GOLD, .56, .72, .2, head, 6); put(new T.SphereGeometry(.06, 10, 8), GOLD, .56, .72, .2, head); },
+  chain(rig) { const chest = rig.getObjectByName("chest"), c = put(new T.TorusGeometry(.27, .03, 8, 30), GOLD, 0, .1, .2, chest); c.rotation.x = -.5; c.scale.y = 1.15; put(new T.CylinderGeometry(.09, .09, .04, 20).rotateX(Math.PI / 2), GOLD, 0, -.17, .38, chest); },
+};
 class Figure {
   constructor(file, size, look = {}) {
     const src = files[`people/${file}.glb`]; this.root = group(); this.rig = cloneRig(src.scene); this.root.add(this.rig); this.root.scale.setScalar(size);
-    this.rig.traverse(o => { if ((HELD.test(o.name) && !look.show?.test(o.name)) || look.hide?.test(o.name)) o.visible = false; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); if (look.dye) dye(this.rig, ...look.dye);
+    this.rig.traverse(o => { if ((HELD.test(o.name) && !look.show?.test(o.name)) || look.hide?.test(o.name)) o.visible = false; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } }); if (look.dye) dye(this.rig, ...look.dye); if (look.wear) WEAR[look.wear](this.rig);
     this.mixer = new T.AnimationMixer(this.rig); this.clips = Object.fromEntries(src.animations.map(a => [a.name, this.mixer.clipAction(a)])); this.face = 0; this.play("Idle"); this.mixer.update(rnd() * 3);
   }
   play(name, speed = 1) { if (this.doing === name) return; const next = this.clips[name]; next.reset().setEffectiveTimeScale(speed).play(); if (this.doing) next.crossFadeFrom(this.clips[this.doing], .28, false); this.doing = name; }
@@ -181,25 +195,39 @@ function gather() {
   for (const name in CAST) { const k = CAST[name], f = folk[name] = new Figure(k.file, 1.5, k); f.root.position.set(PLACES[st.places[name]], .06, STREET); f.root.name = name;
     f.ring = put(new T.RingGeometry(.95, 1.18, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({color: k.color, transparent: true, opacity: .7, depthWrite: false}), 0, .06, 0, f.root); f.ring.castShadow = false; tags[name] = tag(name, "tag"); tags[name].style.setProperty("--c", k.color); }
   const kinds = ["Rogue", "Barbarian", "Mage", "Rogue_Hooded", "Rogue"], hues = [205, 20, 130, 45, 330];
-  for (let i = 0; i < 26; i++) { const f = new Figure(kinds[i % 5], 1.02 + rnd() * .14, {hide: /Hat|Cape/, dye: [70, 310, hues[(i * 3) % 5], .9 + rnd() * .3]}); f.home = [-60 + rnd() * 120, rnd() < .5 ? 3.6 + rnd() * 1.4 : 10.4 + rnd() * 2]; f.root.position.set(f.home[0], .06, f.home[1]); f.goal = [...f.home]; f.rest = rnd() * 6; const a = Math.PI * (1.06 + .88 * (i % 13) / 12), r = 8.6 + (i % 2) * 2.4; f.rally = [Math.cos(a) * r, 3.4 + Math.sin(a) * r * .72];
+  for (let i = 0; i < 26; i++) { const f = new Figure(kinds[i % 5], 1.02 + rnd() * .14, {hide: /Hat|Cape/, dye: [70, 310, hues[(i * 3) % 5], .9 + rnd() * .3]}); f.home = [-60 + rnd() * 120, rnd() < .5 ? 3.6 + rnd() * 1.4 : 10.4 + rnd() * 2]; f.root.position.set(f.home[0], .06, f.home[1]); f.goal = [...f.home]; f.rest = rnd() * 6; const a = Math.PI * (1.03 + .94 * (i >> 1) / 12), r = 6.3 + (i % 2) * 2.1; f.rally = [Math.cos(a) * r, .6 + Math.sin(a) * r * .84];
     if (i % 3 === 0) { f.sign = group(0, 0, 0, f.root); tube(.05, .05, 2.6, WOOD, .75, 1, .2, f.sign, 6); const peace = i % 2; put(new T.BoxGeometry(1.5, .95, .06), [0, 0, 0, 0, 1, 1].map(k => k ? mat("#fff", {map: painted(192, 120, c => { c.fillStyle = peace ? "#f6efd9" : "#c93a24"; c.fillRect(0, 0, 192, 120); c.fillStyle = peace ? "#1f7f7c" : "#ffe9b8"; c.font = "bold 46px Futura, sans-serif"; c.textAlign = "center"; c.fillText(peace ? "PEACE" : "FIGHT", 96, 77); })}) : WOOD), .75, 3.9, .2, f.sign); } crowd.push(f); }
   // portraits, taken once with a small studio
   const studio = new T.Scene(), lens = new T.PerspectiveCamera(26, 1, .1, 50); studio.background = new T.Color("#1d3f52"); studio.add(new T.HemisphereLight("#dff2ff", "#6a4a34", 2.4)); const key = new T.DirectionalLight("#ffe2b8", 3); key.position.set(3, 4, 5); studio.add(key); renderer.setPixelRatio(1); renderer.setSize(256, 256, false);
   for (const name in CAST) { const f = folk[name]; studio.add(f.root); const at = f.root.position.clone(); f.root.position.set(0, 0, 0); f.root.rotation.y = .25; f.ring.visible = false; lens.position.set(0, 2.75, 5.6); lens.lookAt(0, 2.35, 0); renderer.render(studio, lens); const k = document.createElement("canvas"); k.width = k.height = 256; k.getContext("2d").drawImage(canvas, 0, 0); faces[name] = k; f.root.position.copy(at); f.ring.visible = true; scene.add(f.root); }
   for (const [text, x, y, z] of [["City hall", -44, 1, 13.4], ["Plaza", 0, 1, 13.4], ["Spaceport", 44, 1, 13.4], ["Seldon's Vault", 24, 17.5, -14], ["Power plant", -26, 22.5, -20]]) { const e = tag(text, "place"); e.at = V(x, y, z); tags[text] = e; }
 }
+// Everyone has a solid body: nobody walks through a person, a stall, a bench or the fountain.
+const SOLID = [[0, .4, 4.6], [-10.5, -3, 2], [10.5, -3, 2], [-13.6, 1, 2], [13.6, 1, 2], [27.5, 3.1, 3.2], ...[-30, -20, 20].map(x => [x, 2.6, 1.7]), ...[-9, 9, 30].map(x => [x, 11.6, 1.7])];
+function apart(dt) {
+  const heroes = Object.values(folk), all = [...heroes, ...crowd.filter(f => f.here)];
+  for (const f of all) { f.wide = f.root.scale.x * .6; f.give = f.tx === undefined ? 1 : f.moving ? .25 : 0; }
+  for (let pass = 0; pass < 3; pass++) for (let i = 0; i < all.length; i++) {
+    const a = all[i], p = a.root.position;
+    for (let j = i + 1; j < all.length; j++) { const b = all[j], q = b.root.position, dx = p.x - q.x, dz = p.z - q.z, need = a.wide + b.wide, d = Math.hypot(dx, dz), give = a.give + b.give; if (d >= need || !give) continue;
+      const ux = d > .01 ? dx / d : 1, uz = d > .01 ? dz / d : 0, push = need - d, side = push * .6;  // a little sideways, so that two people who meet pass each other
+      p.x += (ux * push - uz * side) * a.give / give; p.z += (uz * push + ux * side) * a.give / give; q.x -= (ux * push - uz * side) * b.give / give; q.z -= (uz * push + ux * side) * b.give / give; }
+    if (a.give === 1) { for (const [x, z, r] of SOLID) { const dx = p.x - x, dz = p.z - z, need = r + a.wide, d = Math.hypot(dx, dz) || .01; if (d < need) { const k = (need - d) / d; p.x += dx * k - dz * k * .5; p.z += dz * k + dx * k * .5; } } p.z = clamp(p.z, -7, 13.1); }
+  }
+  for (const f of crowd) { const p = f.root.position; f.stuck = f.moving && Math.hypot(p.x - f.wasX, p.z - f.wasZ) < dt ? (f.stuck || 0) + dt : 0; f.wasX = p.x; f.wasZ = p.z; if (f.stuck > .6) { f.goal = [p.x, p.z]; f.settled = st.turn; } }
+}
 function people(dt) {
   for (const place in PLACES) { const here = Object.keys(folk).filter(n => st.places[n] === place); here.forEach((n, i) => { folk[n].slot = i; folk[n].tx = PLACES[place] + (i - (here.length - 1) / 2) * 3.7; }); }
   for (const name in folk) {
-    const f = folk[name], p = f.root.position; if (f.walk(f.tx, STREET, 13, dt)) { if (Math.random() < dt * 9) dust.add({x: p.x, y: .2, z: p.z, vy: .5, size: .7, grow: 1.4, life: .7, color: "#d9c498", alpha: .4}); }
+    const f = folk[name], p = f.root.position; f.moving = f.walk(f.tx, STREET, 13, dt); if (f.moving) { if (Math.random() < dt * 9) dust.add({x: p.x, y: .2, z: p.z, vy: .5, size: .7, grow: 1.4, life: .7, color: "#d9c498", alpha: .4}); }
     else { const other = speaker && speaker !== name && st.places[speaker] === st.places[name] ? speaker : Object.keys(folk).find(n => n !== name && st.places[n] === st.places[name]); f.face = other ? Math.sign(folk[other].root.position.x - p.x) * 1.05 : .15; f.play(f.jolt > now ? "Hit_A" : speaker === name ? "Interact" : ended === "peace" || ended === "free" ? "Cheer" : "Idle", speaker === name ? .8 : 1); }
     f.update(dt); const on = speaker === name || thinker === name; f.ring.scale.setScalar(on ? 1.25 + Math.sin(now * 5) * .14 : 1); f.ring.material.opacity = on ? 1 : .55; tags[name].classList.toggle("on", on); tags[name].classList.toggle("dots", thinker === name);
   }
   const rally = st.turn >= 7, joy = ended === "peace" || ended === "free";
-  crowd.forEach((f, i) => { f.root.visible = (rally || i < 12) && !(target && f.root.position.z > 8.4 && Math.abs(f.root.position.x - eye.x) < 13); if (!f.root.visible && target) f.update(dt); if (!f.root.visible) return; if (f.sign) f.sign.visible = rally && ended !== "fallen"; f.rest -= dt;
-    if (ended === "fallen") { if (!f.walk(...f.goal, 9, dt, "Running_A")) f.goal = [-62 + Math.random() * 124, 3 + Math.random() * 10]; }
-    else if (rally) { if (!f.walk(...f.rally, 7, dt)) { f.face = Math.atan2(-f.root.position.x, 9 - f.root.position.z); f.play(joy || i % 3 ? "Cheer" : "Idle", .8 + i % 4 * .1); } }
-    else if (!f.walk(...f.goal, 3.4, dt)) { f.play("Idle"); if (f.rest < 0) { let gx = clamp(f.root.position.x + (Math.random() - .5) * 44, -62, 62); for (const c of Object.values(PLACES)) if (Math.abs(gx - c) < 8) gx = c + (gx < c ? -9 : 9); f.goal = [gx, Math.random() < .5 ? 3.4 + Math.random() * 1.2 : 10.6 + Math.random() * 1.8]; f.rest = 5 + Math.random() * 12; } } f.update(dt); });
+  crowd.forEach((f, i) => { f.here = rally || i < 12; f.root.visible = f.here && !(target && f.root.position.z > 8.4 && Math.abs(f.root.position.x - eye.x) < 13); if (!f.here) return; f.moving = false; if (f.sign) f.sign.visible = rally && ended !== "fallen"; f.rest -= dt;
+    if (ended === "fallen") { if (!(f.moving = f.walk(...f.goal, 9, dt, "Running_A"))) f.goal = [-62 + Math.random() * 124, 3 + Math.random() * 10]; }
+    else if (rally) { if (f.settled === st.turn || !(f.moving = f.walk(...f.rally, 7, dt))) { f.face = Math.atan2(-f.root.position.x, 9 - f.root.position.z); f.play(joy || i % 3 ? "Cheer" : "Idle", .8 + i % 4 * .1); } }
+    else if (!(f.moving = f.walk(...f.goal, 3.4, dt))) { f.play("Idle"); if (f.rest < 0) { let gx = clamp(f.root.position.x + (Math.random() - .5) * 44, -62, 62); for (const c of Object.values(PLACES)) if (Math.abs(gx - c) < 8) gx = c + (gx < c ? -9 : 9); f.goal = [gx, Math.random() < .5 ? 3.4 + Math.random() * 1.2 : 10.6 + Math.random() * 1.8]; f.rest = 5 + Math.random() * 12; } } f.update(dt); }); apart(dt);
 }
 
 // ---------- particles ----------
@@ -259,12 +287,35 @@ function wonders(dt) {
   if (wisp) { const p = folk[wisp.to].root.position, t = (now - wisp.at) / 2.1, e = t * t * (3 - 2 * t); if (t >= 1) { for (let i = 0; i < 70; i++) { const a = Math.random() * TAU; sparks.add({x: p.x, y: 3, z: p.z, vx: Math.cos(a) * 5, vy: R(5), vz: Math.sin(a) * 5, size: 1, life: 1, color: "#b67dff"}); } folk[wisp.to].jolt = now + .7; wisp = null; } else { const w = (1 - t) * 6, x = lerp(p.x - 16, p.x, e) + Math.cos(t * 13) * w * .5, y = lerp(9, 3.3, e) + Math.sin(t * 13) * w * .4, z = lerp(20, p.z, e); for (let i = 0; i < 4; i++) sparks.add({x: x + R(.4), y: y + R(.4), z: z + R(.4), vx: R(1.4), vy: R(1.4), vz: R(1.4), size: i ? 1 : 3, life: i ? 1.1 : .18, color: i ? "#a56bff" : "#ead8ff"}); } }
 }
 
+// ---------- the threads of the future: what the Plan expects, drawn before it happens ----------
+const FATE = {move: "walk or stay", speak: "talk", signal_fleet: "signal the fleet", offer_treaty: "offer peace", accept_treaty: "accept peace"}, future = {who: "", threads: [], done: 0, home: group()};
+function thread(action, chance, i, n, color) {
+  const u = n > 1 ? (i - (n - 1) / 2) / ((n - 1) / 2) : 0, tip = V(u * 5.6, 8 - u * u * 1.7, -.4), curve = new T.CatmullRomCurve3([V(0, 2.6, -.5), V(u * .5, 4.2, -.9), V(u * 2.9, 6 - u * u * .5, -.8), tip]), m = new T.MeshBasicMaterial({color, transparent: true, fog: false}), t = {action, chance, tip, curve, m, at: now, alive: true};
+  t.line = put(new T.TubeGeometry(curve, 48, .035 + chance * .2, 8), m, 0, 0, 0, future.home); t.bead = put(new T.IcosahedronGeometry(.17 + chance * .42, 2), m, tip.x, tip.y, tip.z, future.home); t.line.castShadow = t.bead.castShadow = false; t.label = tag(`${FATE[action] ?? action} ${Math.round(chance * 100)}%`, "fate"); if (chance > .5) t.label.classList.add("likely"); future.threads.push(t); return t;
+}
+function cut(t) { t.alive = false; future.home.remove(t.line, t.bead); t.line.geometry.dispose(); t.bead.geometry.dispose(); t.m.dispose(); t.label.remove(); }
+function foresee(name, odds) { future.threads.forEach(cut); future.threads = []; future.done = 0; future.who = name && odds ? name : ""; if (future.who) { const list = Object.entries(odds); list.forEach(([a, p], i) => thread(a, p, i, list.length, new T.Color(1.35, .62, .05))); } }
+function fulfil(did, surprised) {
+  if (!future.threads.length) return; future.done = now; const n = future.threads.length, i = future.threads.findIndex(t => t.action === did), p = future.home.position;
+  if (!surprised) { future.threads.forEach((t, k) => t.end = k === i ? "true" : "fade"); return; }
+  for (const t of future.threads) { for (let k = 0; k < 46; k++) { const q = t.curve.getPoint(k / 45); if (k % 2 === 0 || t.chance > .3) sparks.add({x: p.x + q.x, y: q.y, z: p.z + q.z, vx: R(7), vy: R(6) + 2, vz: R(5), g: 6, size: .35 + Math.random() * .55, life: 1 + Math.random() * 1.6, color: k % 3 ? "#ffb63a" : "#ff5a34"}); } }
+  const chance = future.threads[i]?.chance ?? 0; future.threads.forEach(cut); future.threads = []; const t = thread(did, .75, Math.max(0, i), n, new T.Color(1.5, .09, .04)); t.end = "true"; t.label.textContent = `${FATE[did] ?? did}! Only ${Math.round(chance * 100)}%`; t.label.className = "fate broken";
+}
+function threads() {
+  if (!future.who) return; future.home.position.copy(folk[future.who].root.position); if (future.done && now - future.done > 3.2) return foresee();
+  for (const t of future.threads) {
+    const grow = CALM ? 1 : clamp((now - t.at) / (t.end ? .35 : 1.3), 0, 1), g = 1 - (1 - grow) ** 3, fade = t.end === "fade" ? clamp(1 - (now - future.done) * 2, 0, 1) : future.done ? clamp(3.2 - (now - future.done), 0, 1) : 1; t.line.geometry.setDrawRange(0, Math.floor(g * 48) * 48); t.bead.scale.setScalar(grow > .8 ? 1 + Math.sin(now * 3 + t.tip.x) * .1 : .001); t.m.opacity = fade;
+    if (!t.end && Math.random() < t.chance * .9) { const q = t.curve.getPoint(Math.random() * g); sparks.add({x: future.home.position.x + q.x, y: q.y, z: future.home.position.z + q.z, vx: R(.5), vy: .7, vz: R(.5), size: .45, life: .9, color: "#ffd070"}); }
+    spot.copy(t.tip).add(future.home.position).project(camera); const show = grow > .8 && fade > .3 && target === future.who && !speaker && spot.z < 1; t.label.style.opacity = show ? 1 : 0; if (show) t.label.style.transform = `translate(${clamp((spot.x + 1) / 2 * innerWidth, 80, innerWidth - 80)}px,${Math.max(110, (1 - spot.y) / 2 * innerHeight - 16)}px) translate(-50%,-100%)`;
+  }
+}
+
 // ---------- the camera ----------
 const SHOTS = {wide: [0, 28, 84, 0, 5.5, -10], "city hall": [-40, 8, 27, -44, 10, -8], spaceport: [40, 9, 30, 46, 10, -10], vault: [20, 8, 27, 24, 17, -14], fleet: [-16, 6, 27, 10, 21, -40], signal: [22, 7, 24, 36, 23, -18], landing: [-6, 9, 32, 0, 11, -34]};
 const eye = V(0, 40, 110), gaze = V(0, 10, -12), wantEye = V(), wantGaze = V(), hand = {pan: 0, yaw: 0, pitch: 0, zoom: 1}; let shot = "wide", target = null, partner = null, drag = null, dragged = 0;
 function direct(dt) {
   const narrow = Math.max(1, 1.55 / camera.aspect);
-  if (target) { const p = folk[target].root.position, q = partner && st.places[partner] === st.places[target] ? folk[partner].root.position : null, x = q ? (p.x + q.x) / 2 : p.x, wide = q ? Math.min(9, Math.abs(p.x - q.x)) : 0, r = (12 + wide * .75) * Math.min(1.5, narrow); wantGaze.set(x, 1.25, STREET - 1); wantEye.set(x + Math.sin(now * .22) * 1.4 + (q ? 0 : 2.4), 4.3, STREET + r); }
+  if (target) { const p = folk[target].root.position, q = partner && st.places[partner] === st.places[target] ? folk[partner].root.position : null, x = q ? (p.x + q.x) / 2 : p.x, wide = q ? Math.min(9, Math.abs(p.x - q.x)) : 0, r = (12 + wide * .75) * Math.min(1.5, narrow); wantGaze.set(x, 1.25, STREET - 1); wantEye.set(x + Math.sin(now * .22) * 1.4 + (q ? 0 : 2.4), 4.3, STREET + r); if (target === future.who && !q) { wantGaze.y = 3.6; wantEye.set(x + Math.sin(now * .22), 3.4, STREET + 17 * Math.min(1.7, narrow)); } }
   else { const s = SHOTS[shot]; wantEye.set(s[0], s[1], s[2]); wantGaze.set(s[3], s[4], s[5]); const arm = wantEye.clone().sub(wantGaze); if (shot === "wide") { const o = new T.Spherical().setFromVector3(arm); o.theta += hand.yaw + (drag ? 0 : Math.sin(now * .1) * .035); o.phi = clamp(o.phi - hand.pitch, .35, 1.5); o.radius *= hand.zoom; arm.setFromSpherical(o); wantGaze.x += hand.pan; } arm.multiplyScalar(shot === "wide" ? Math.min(1.35, narrow) : Math.min(1.25, narrow)); wantEye.copy(wantGaze).add(arm); wantEye.y = Math.max(3, wantEye.y); }
   const k = CALM ? 1 : 1 - Math.exp(-dt * (drag ? 12 : 2.1)); eye.lerp(wantEye, k); gaze.lerp(wantGaze, k); camera.position.copy(eye); if (quake > 0 && !CALM) camera.position.add(V(R(quake), R(quake), 0)); quake = Math.max(0, quake - dt * 1.2); camera.lookAt(gaze);
 }
@@ -274,9 +325,30 @@ for (const end of ["pointerup", "pointercancel"]) canvas.addEventListener(end, (
 canvas.addEventListener("wheel", e => { e.preventDefault(); hand.zoom = clamp(hand.zoom * Math.exp(e.deltaY * .001), .3, 1.4); }, {passive: false});
 
 // ---------- one frame ----------
-const composer = new EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, {type: T.HalfFloatType, samples: 4})), bloom = new UnrealBloomPass(new T.Vector2(1, 1), .4, .55, .92); composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+const composer = new EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, {type: T.HalfFloatType, samples: 4})), bloom = new UnrealBloomPass(new T.Vector2(1, 1), .4, .55, .92);
+for (const target of [composer.renderTarget1, composer.renderTarget2]) target.depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType);
+// The last step turns the picture into a printed page: ink lines where the depth bends, dots in the shadows, cream paper.
+const print = new ShaderPass({uniforms: {tDiffuse: {value: null}, depth: {value: null}, px: {value: new T.Vector2()}, scale: {value: 1}, near: {value: 1}, far: {value: 900}},
+  vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+  fragmentShader: `uniform sampler2D tDiffuse, depth; uniform vec2 px; uniform float scale, near, far; varying vec2 v;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+    float iz(vec2 p){ return (far - texture2D(depth, p).x * (far - near)) / (far * near); }  // one over the distance: straight on every flat surface
+    void main(){
+      vec2 at = v / px / scale, u = v + (vec2(n(at * .09), n(at * .09 + 40.)) - .5) * px * scale * 1.6, w = px * max(1., floor(scale * .95 + .5)); u = (floor(u / px) + .5) * px;  // whole pixels, or flat ground gets lines too
+      float c = iz(u), l = iz(u - vec2(w.x, 0.)), r = iz(u + vec2(w.x, 0.)), a = iz(u + vec2(0., w.y)), b = iz(u - vec2(0., w.y));
+      float bend = (abs(l + r - 2. * c) + abs(a + b - 2. * c)) / max(c, max(max(l, r), max(a, b))), dist = 1. / max(c, .0001);
+      float ink = max(smoothstep(.003, .009, bend) * (1. - smoothstep(60., 150., dist)), smoothstep(.05, .16, bend) * (1. - .55 * smoothstep(120., 420., dist)));
+      vec3 k = texture2D(tDiffuse, v).rgb; k.r = mix(k.r, texture2D(tDiffuse, v + px * scale * vec2(1.3, .5)).r, .8);
+      float L = max(dot(k, vec3(.3, .59, .11)), .001), q = L * 6.; q = (floor(q) + smoothstep(.3, .7, fract(q))) / 6.; k *= mix(1., (q + .03) / L, .5); k = mix(vec3(dot(k, vec3(.3, .59, .11))), k, 1.16);
+      vec2 g = mat2(.866, -.5, .5, .866) * at / 4.6; float d = length(fract(g) - .5), size = sqrt(smoothstep(.6, .06, L)) * .6; k = mix(k, k * vec3(.58, .56, .8), smoothstep(size + .09, size - .09, d) * step(.03, size) * .62);
+      k = mix(k, vec3(.075, .055, .15), ink * .9);
+      k = mix(vec3(.085, .07, .16), vec3(1., .965, .875), clamp(k * 1.05, 0., 1.)); k *= .965 + .05 * n(at * .7) + .03 * h(floor(at)); k *= 1. - .22 * smoothstep(.45, .95, length(v - .5) * 1.25);
+      gl_FragColor = vec4(k, 1.); }`});
+const keepDepth = {enabled: true, needsSwap: false, clear: false, renderToScreen: false, setSize() {}, dispose() {}, render(r, write, read) { print.uniforms.depth.value = read.depthTexture; }};
+for (const pass of [new RenderPass(scene, camera), keepDepth, bloom, new OutputPass(), print]) composer.addPass(pass);
 let ratio = Math.min(devicePixelRatio || 1, 1.75);
-function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); for (const c of [sparks, dust]) c.u.k.value = h * ratio / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2))); }
+function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); print.uniforms.px.value.set(1 / (w * ratio), 1 / (h * ratio)); print.uniforms.scale.value = ratio * clamp(h / 860, .8, 1.5); for (const c of [sparks, dust]) c.u.k.value = h * ratio / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2))); }
 addEventListener("resize", resize);
 const A = new T.Color(), B = new T.Color();
 function daylight(dt) {
@@ -290,16 +362,16 @@ function labels() { for (const n in tags) { const e = tags[n], f = folk[n]; if (
 let slow = 0;
 function frame(ms) {
   requestAnimationFrame(frame); const t = ms / 1000, raw = t - now, dt = clamp(raw, 0, .05); now = t; waves.value = t; far = lerp(far, ended === "peace" ? 12 : st.distance, 1 - Math.exp(-dt * (ended === "peace" ? .35 : .8)));
-  daylight(dt); fleet(dt); people(dt); wonders(dt); weather(dt); for (const f of moving) f(t, dt); clouds.forEach((g, i) => { g.position.x += dt * (1 + i % 3 * .5); if (g.position.x > 280) g.position.x = -280; }); sparks.update(dt); dust.update(dt); direct(dt); labels(); composer.render(dt);
+  daylight(dt); fleet(dt); people(dt); wonders(dt); weather(dt); for (const f of moving) f(t, dt); clouds.forEach((g, i) => { g.position.x += dt * (1 + i % 3 * .5); if (g.position.x > 280) g.position.x = -280; }); sparks.update(dt); dust.update(dt); direct(dt); labels(); threads(); composer.render(dt);
   slow = raw > .03 && raw < .5 ? slow + 1 : Math.max(0, slow - 1); if (slow > 70 && ratio > .8) { ratio = Math.max(.8, ratio * .8); slow = 0; resize(); }  // a slower computer gets fewer pixels
 }
 
 window.Scene = {
   setState(next, jump) { if (next.power !== st.power) cutAt = jump ? -99 : now; if (next.distance === 0 && st.distance !== 0) landing = jump ? now - 60 : now; st = next; if (jump) { day = st.turn; far = st.distance; for (const n in folk) folk[n].root.position.x = PLACES[st.places[n]]; } },
-  reset() { landing = -1; ended = vault = speaker = thinker = ""; beam = wisp = null; sparks.items = []; dust.items = []; Object.assign(hand, {pan: 0, yaw: 0, pitch: 0, zoom: 1}); for (const f of crowd) { f.root.position.set(f.home[0], .06, f.home[1]); f.goal = [...f.home]; } },
+  reset() { landing = -1; ended = vault = speaker = thinker = ""; foresee(); beam = wisp = null; sparks.items = []; dust.items = []; Object.assign(hand, {pan: 0, yaw: 0, pitch: 0, zoom: 1}); for (const f of crowd) { f.root.position.set(f.home[0], .06, f.home[1]); f.goal = [...f.home]; f.settled = -1; } },
   focus(name, other) { target = name; partner = other; }, shot(name) { target = null; shot = name; }, overview() { target = null; shot = "wide"; },
   speak(name) { speaker = name; }, think(name) { thinker = name; }, mood(name, mood) { if (mood === "afraid" || mood === "angry") folk[name].jolt = now + .6; },
-  whisper(to) { wisp = {to, at: now}; }, signal(order) { beam = {order, at: now}; }, vault(kind) { vault = kind; vaultAt = now; }, end(kind) { ended = kind; }, shake(n) { quake = n * .05; },
+  foresee, fulfil, whisper(to) { wisp = {to, at: now}; }, signal(order) { beam = {order, at: now}; }, vault(kind) { vault = kind; vaultAt = now; }, end(kind) { ended = kind; }, shake(n) { quake = n * .05; },
   portrait(k, name, talk) { const g = k.getContext("2d"), w = k.width, t = performance.now() / 1000, up = talk ? Math.abs(Math.sin(t * 9)) * w * .018 : 0; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, w); g.translate(w / 2, w); if (talk) g.rotate(Math.sin(t * 4.5) * .025); g.drawImage(faces[name], -w * .54, -w * 1.08 - up, w * 1.08, w * 1.08); },
   at(x, y) { if (dragged > 8 || drag) return; return Object.keys(folk).find(n => { feet.copy(folk[n].root.position).setY(2).project(camera); const s = innerHeight * 1.9 / folk[n].root.position.distanceTo(camera.position); return Math.abs((feet.x + 1) / 2 * innerWidth - x) < s * .9 && Math.abs((1 - feet.y) / 2 * innerHeight - y) < s * 1.5; }); },
 };

@@ -124,8 +124,14 @@ FLEET_HOME = 12  # this far away, it has gone home
 class World:
     def __init__(self, folder=HERE / "logs"):
         folder.mkdir(exist_ok=True)
-        self.log_path = folder / f"run-{datetime.now():%Y-%m-%d-%H-%M-%S}.jsonl"
-        self.log = self.log_path.open("x", encoding="utf-8")
+        name = f"run-{datetime.now():%Y-%m-%d-%H-%M-%S}"
+        for extra in ["", *(f"-{n}" for n in range(2, 100))]:  # two games can start in the same second
+            self.log_path = folder / f"{name}{extra}.jsonl"
+            try:
+                self.log = self.log_path.open("x", encoding="utf-8")
+                break
+            except FileExistsError:
+                continue
         self.lock = threading.Lock()  # one turn at a time
         self.turn = 0
         self.power = True
@@ -154,10 +160,12 @@ class World:
                  "kind": kind, "who": who, "text": text, **more}
         self.log.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self.log.flush()
-        if kind in ("event", "message", "person", "error", "think") or more.get("accepted") is False:
+        if (kind in ("event", "message", "person", "error", "think") or more.get("accepted") is False
+                or (kind, who) == ("decide", "Plan")):
             # The page replays these one by one, so each carries how the world looked at that moment.
             self.story.append({"n": len(self.story), "turn": self.turn, "kind": kind, "who": who, "text": text,
                                "cause": more.get("cause"), "to": more.get("to"), "feeling": more.get("feeling"),
+                               "about": more.get("about"), "odds": more.get("probabilities"), "did": more.get("did"),
                                "state": {"turn": self.turn, "places": dict(self.places), "power": self.power,
                                          "distance": self.fleet, "order": self.order}})
 
@@ -295,39 +303,44 @@ class World:
 
     def play_turn(self, action, text, to="Hardin"):
         with self.lock:
-            if self.ending:
-                return "The story is over. Restart the program for a new one."
-            self.turn += 1
-            error = self.person_acts(action, text, to)
-            if error:
-                self.turn -= 1
-                return error
-            for name, route in ROUTES.items():
-                place = route[self.turn % len(route)]
-                if place != self.places[name]:
-                    self.walk(name, place, "route")
-            if self.turn in STORY:
-                place, text = STORY[self.turn]
-                self.record("event", "world", text, cause="story")
-                for name, where in self.places.items():
-                    if place in (None, where):
-                        self.perceive(name, text, "heard")
-            if self.turn == VAULT_TURN:
-                self.open_vault()
-            self.move_fleet()
-            for name in AGENTS:
-                if self.ending:  # nobody acts after the end
-                    break
-                self.busy = name
-                asyncio.run(self.wake(name))
-                if self.question:
-                    asyncio.run(self.answer(*self.question))
-                    self.question = None
-            if self.ending:
-                self.record("event", "world", self.ending, cause="ending")
-                asyncio.run(self.write_history())
-            self.busy = ""
-            return None
+            if self.ending or self.log.closed:
+                return "This story is over. Start a new game."
+            try:
+                return self.run_turn(action, text, to)
+            finally:
+                self.busy, self.question = "", None  # even after a crash, the page must not wait forever
+
+    def run_turn(self, action, text, to):
+        self.turn += 1
+        error = self.person_acts(action, text, to)
+        if error:
+            self.turn -= 1
+            return error
+        for name, route in ROUTES.items():
+            place = route[self.turn % len(route)]
+            if place != self.places[name]:
+                self.walk(name, place, "route")
+        if self.turn in STORY:
+            place, text = STORY[self.turn]
+            self.record("event", "world", text, cause="story")
+            for name, where in self.places.items():
+                if place in (None, where):
+                    self.perceive(name, text, "heard")
+        if self.turn == VAULT_TURN:
+            self.open_vault()
+        self.move_fleet()
+        for name in AGENTS:
+            if self.ending:  # nobody acts after the end
+                break
+            self.busy = name
+            asyncio.run(self.wake(name))
+            if self.question:
+                asyncio.run(self.answer(*self.question))
+                self.question = None
+        if self.ending:
+            self.record("event", "world", self.ending, cause="ending")
+            asyncio.run(self.write_history())
+        return None
 
     def ask_d3(self, name, state, question, options):
         """Ask d3 to choose between options. Returns its answer, or None if it fails."""
@@ -396,7 +409,8 @@ class World:
     async def write_history(self):
         """Haiku writes the Encyclopedia Galactica's entry about this run, from what really happened."""
         self.busy = "The Encyclopedia Galactica"
-        prompt = "\n".join(f"Turn {e['turn']}: {e['text']}" for e in self.story if e["kind"] != "think")
+        prompt = "\n".join(f"Turn {e['turn']}: {e['text']}" for e in self.story
+                           if e["kind"] not in ("think", "decide") and e["cause"] != "foreseen")
         system = ("You write one entry of the Encyclopedia Galactica, centuries after these events on Terminus. "
                   "Write at most 90 words of plain text in a grand, dry, scholarly voice, with no title. Say how "
                   "it ended and which choices led there. Use only the events given, in their true order, and claim "
@@ -427,13 +441,16 @@ class World:
 
     def compare(self, name, odds, did):
         """Compare the Plan's prediction with what the agent really did."""
-        chance = odds[did]
+        chance = odds.get(did, 0)
         surprised = chance < SURPRISE
         self.plan.append({"turn": self.turn, "who": name, "did": did, "chance": chance,
                           "expected": max(odds, key=odds.get), "surprised": surprised})
         if surprised:
             self.record("event", "Plan", f"The Plan did not foresee this: {name} chose to {did} ({chance:.0%}).",
-                        cause="surprise")
+                        cause="surprise", about=name, did=did)
+        else:
+            self.record("event", "Plan", f"The Plan foresaw this: {name} chose to {did} ({chance:.0%}).",
+                        cause="foreseen", about=name, did=did)
 
     async def wake(self, name):
         me, mind, here = AGENTS[name], self.minds[name], self.places[name]
@@ -543,6 +560,10 @@ class World:
                 "minds": {name: dict(mind) for name, mind in self.minds.items()}}
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the page asks for many files at once
+
+
 class Handler(BaseHTTPRequestHandler):
     world = None
 
@@ -578,9 +599,11 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.reply(400, b'{"error": "Bad request."}')
         if action == "new":  # end this run and start another, with its own log
-            with self.world.lock:
-                self.world.finish()
-                type(self).world = World()
+            old = self.world
+            with old.lock:
+                if not old.log.closed:  # a second click finds the new game already there
+                    type(self).world = World()
+                    old.finish()
             return self.reply(200, b'{"error": null}')
         error = self.world.play_turn(action, text, to)
         self.reply(400 if error else 200, json.dumps({"error": error}).encode())
@@ -595,7 +618,7 @@ def stop(*_):
 
 def main():
     signal.signal(signal.SIGTERM, stop)
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    server = Server(("127.0.0.1", PORT), Handler)
     Handler.world = World()
     print(f"Open http://127.0.0.1:{PORT}  (Ctrl-C ends the run)\nLog: {Handler.world.log_path}", flush=True)
     try:

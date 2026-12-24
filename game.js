@@ -27,7 +27,8 @@ async function talk(name, text, about, thought) {
   p.textContent = text; Scene.speak(""); Scene.portrait(face, name, false); await pause((thought ? 900 : 1500) + text.length * (thought ? 14 : 20)); Scene.think(""); box.hidden = true; $("dock").hidden = false;
 }
 async function play(e) {
-  Scene.setState(e.state); hud(e.state); const {cause, text, who} = e;
+  Scene.setState(e.state); hud(e.state); if (e.kind === "decide") { Scene.focus(e.about); Scene.foresee(e.about, e.odds); Sound.plan(); return pause(2600); }
+  const {cause, text, who} = e;
   if (e.kind === "message") { const said = text.match(/^\w+ to \w+: "([^]*)"$/); Scene.focus(who, e.to); await pause(500); await talk(who, said ? said[1] : text, `to ${e.to}`); }
   else if (e.kind === "think") { Scene.mood(who, mood(e.feeling || "")); Scene.focus(who); await talk(who, text.replace(/^\w+ thinks: /, ""), `thinks, feeling ${(e.feeling || "nothing").replace(/\.$/, "").toLowerCase()}`, true); }
   else if (e.kind === "tool") { toast(words(text), "no"); await pause(1600); }
@@ -37,9 +38,10 @@ async function play(e) {
     if (to) { Scene.focus(to); Scene.whisper(to); Sound.whisper(); await pause(3000); }
     else if (text.includes("switches")) { Scene.overview(); await pause(300); e.state.power ? Sound.powerOn() : Sound.powerOff(); await pause(2600); }
   }
-  else if (cause === "surprise") { Sound.surprise(); Scene.shake(6); $("surprise").querySelector("p").textContent = words(text.replace(/^[^:]*: /, "")); $("surprise").hidden = false; await pause(2300); $("surprise").hidden = true; }
+  else if (cause === "foreseen") { Scene.focus(e.about); Scene.fulfil(e.did, false); await pause(1500); }
+  else if (cause === "surprise") { Scene.focus(e.about); await pause(500); Scene.fulfil(e.did, true); Sound.surprise(); Scene.shake(6); $("surprise").querySelector("p").textContent = words(text.replace(/^[^:]*: /, "")); $("surprise").hidden = false; await pause(3000); $("surprise").hidden = true; }
   else if (cause === "vault") { Scene.shot("vault"); await pause(900); Scene.vault(text.includes("wrong") ? "wrong" : "right"); Sound.vault(); if (text.includes("wrong")) setTimeout(Sound.surprise, 1800); await caption(text, 9500); }
-  else if (cause === "ending") { const kind = world.outcome; Scene.end(kind); if (kind === "fallen") { Scene.shot("landing"); Sound.crash(); } else { Scene.overview(); Sound.triumph(); } await caption(kind === "peace" ? "A treaty is signed. Terminus is at peace." : text, 6500); }
+  else if (cause === "ending") { Scene.foresee(); const kind = world.outcome; Scene.end(kind); if (kind === "fallen") { Scene.shot("landing"); Sound.crash(); } else { Scene.overview(); Sound.triumph(); } await caption(kind === "peace" ? "A treaty is signed. Terminus is at peace." : text, 6500); }
   else if (cause === "fleet") { Scene.shot(text.includes("lands") ? "landing" : "fleet"); Sound.omen(); await caption(text, 4200); }
   else if (cause === "story" || cause === "start") { const place = /Empire/.test(text) ? "city hall" : /coded order/.test(text) ? "spaceport" : null; place ? Scene.shot(place) : Scene.overview(); if (cause === "story") Sound.omen(); await caption(text, 4600); }
   else if (text.includes(" walks from ")) { if (world.minds[who]) { Scene.focus(who); await pause(3000); } }
@@ -48,7 +50,7 @@ async function play(e) {
 async function replay() {
   if (playing) return; playing = true;
   while (queue.length) { controls(); try { await play(queue.shift()); } catch (error) { console.error(error); } }
-  playing = false; skipping = false; Scene.setState(state(world)); hud(state(world)); if (!world.busy) Scene.overview(); controls(); finish();
+  playing = false; skipping = false; Scene.setState(state(world)); hud(state(world)); if (!world.busy) { Scene.foresee(); Scene.overview(); } controls(); finish();
 }
 const state = s => ({turn: s.turn, places: s.places, power: s.power, distance: s.distance, order: s.order});
 
@@ -105,7 +107,7 @@ async function poll() {
   if (queue.length) replay(); else if (!playing) finish(); controls(); journal();
 }
 async function act(action, to = "Hardin", text = "") {
-  if (sending || playing) return; sending = true; problem = ""; composing = false; Sound.click(); controls();
+  if (sending || playing) return; sending = true; problem = ""; composing = false; Sound.click(); document.activeElement?.blur(); controls();
   try { const r = await (await fetch("/act", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, text, to})})).json(); if (r.error) { problem = r.error; composing = action === "whisper"; } else if (action === "whisper") $("text").value = ""; }
   catch { problem = "Could not reach the world."; }
   sending = false; await poll();
@@ -116,7 +118,7 @@ const chosen = () => document.querySelector("#compose input:checked").value;
 $("go-whisper").onclick = () => { compose(); $("text").focus(); }; $("back").onclick = () => { composing = false; Scene.overview(); controls(); };
 document.querySelectorAll("#compose input[type=radio]").forEach(i => i.onchange = compose); $("compose").onsubmit = e => { e.preventDefault(); act("whisper", chosen(), $("text").value); };
 $("power").onclick = () => act("power"); $("wait").onclick = () => act("wait");
-$("begin").onclick = async () => { Sound.start(); localStorage.setItem("goal " + run, goal); $("intro").hidden = true; queue.unshift(world.story[0]); await replay(); $("dock").hidden = false; };
+$("begin").onclick = async () => { Sound.start(); $("begin").blur(); localStorage.setItem("goal " + run, goal); $("intro").hidden = true; queue.unshift(world.story[0]); await replay(); $("dock").hidden = false; };
 $("again").onclick = $("new").onclick = async () => { $("end").hidden = true; await act("new"); }; $("stay").onclick = () => { $("end").hidden = $("dock").hidden = false; $("end").hidden = true; $("again").focus(); };
 $("sound").onclick = () => { Sound.start(); $("sound").textContent = Sound.toggle() ? "Sound on" : "Sound off"; };
 $("open-journal").onclick = () => $("journal").classList.contains("open") ? $("journal").classList.remove("open") : openJournal(); $("close-journal").onclick = () => { $("journal").classList.remove("open"); $("open-journal").focus(); };

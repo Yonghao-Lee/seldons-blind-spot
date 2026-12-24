@@ -32,6 +32,7 @@ return {
   whisper: ready(t => { noise(1.6, .12, 5000, 500); [880, 1108, 1318].forEach((f, i) => tone(f, t + i * .14, 1.2, .03, "sine", master, f * .7)); }),
   powerOff: ready(t => { tone(220, t, 1.7, .3, "sawtooth", master, 28); noise(.4, .3, 3000, 100); }),
   powerOn: ready(t => { tone(55, t, 1.3, .2, "sawtooth", master, 330); tone(660, t + 1.1, .6, .1, "sine", master); }),
+  plan: ready(t => [523, 659, 784, 988].forEach((f, i) => tone(f, t + i * .09, 1.1, .035, "sine", master))),
   signal: ready(t => [0, .16, .32, .64].forEach(d => tone(988, t + d, .12, .1, "square", master))),
   surprise: ready(t => { tone(196, t, .9, .16, "sawtooth", master, 185); tone(277, t, .9, .14, "sawtooth", master, 262); }),
   omen: ready(t => { tone(55, t, 3, .4, "triangle", master, 41); noise(1.8, .16, 500, 60); }),
