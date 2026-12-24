@@ -6,6 +6,7 @@ their answer if it is sure, and otherwise Claude writes one. The fleet is plain 
 The local model d3 plays Seldon's Plan: it predicts each agent's next action, and is sometimes wrong.
 You are the Mule, a stranger who whispers and tampers with the power. Surprise the Plan often enough
 and Seldon's recording in the Vault is wrong. At the end, Claude writes the history of the run.
+The page is game.html: scene.js draws the town, sound.js makes the sound, game.js replays each turn.
 """
 import asyncio
 import json
@@ -21,6 +22,8 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessag
 
 HERE = Path(__file__).parent
 PORT = 8010
+PAGES = {"/": ("game.html", "text/html"), "/scene.js": ("scene.js", "text/javascript"),
+         "/sound.js": ("sound.js", "text/javascript"), "/game.js": ("game.js", "text/javascript")}
 MODEL = "claude-haiku-5-5"
 PLAN_MODEL = "d3:2b"
 SURE = 0.6  # d3 answers for Pirenne and Mallow only when at least this sure
@@ -134,6 +137,8 @@ class World:
         self.seen = {name: [] for name in self.places}  # what each one perceived, for the page
         self.offers = {}  # who has offered a treaty, and its terms
         self.ending = ""  # how the story ended, once it has
+        self.outcome = ""  # "peace", "fallen" or "free"
+        self.forecast = None  # the Plan's latest prediction
         self.epilogue = ""  # what the Encyclopedia Galactica says about it
         self.vault = ""   # "right" or "wrong", once the Vault has opened
         self.plan = []    # what the Plan expected, and what happened
@@ -147,8 +152,12 @@ class World:
                  "kind": kind, "who": who, "text": text, **more}
         self.log.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self.log.flush()
-        if kind in ("event", "message", "person", "error") or more.get("accepted") is False:
-            self.story.append({"turn": self.turn, "kind": kind, "who": who, "text": text})
+        if kind in ("event", "message", "person", "error", "think") or more.get("accepted") is False:
+            # The page replays these one by one, so each carries how the world looked at that moment.
+            self.story.append({"n": len(self.story), "turn": self.turn, "kind": kind, "who": who, "text": text,
+                               "cause": more.get("cause"), "to": more.get("to"), "feeling": more.get("feeling"),
+                               "state": {"turn": self.turn, "places": dict(self.places), "power": self.power,
+                                         "distance": self.fleet, "order": self.order}})
 
     def perceive(self, name, text, how):
         self.record("perceive", name, f"{name} perceived ({how}): {text}", how=how)
@@ -232,6 +241,7 @@ class World:
         if self.places[other] != self.places[name]:
             return f"{other} is not here with you."
         self.say(name, other, "I accept your treaty.")
+        self.outcome = "peace"
         self.ending = f"Peace. {name} accepted {other}'s treaty: {self.offers[other]}"
         return None
 
@@ -242,8 +252,10 @@ class World:
         news = {0: "The fleet of Anacreon lands on Terminus!", FLEET_HOME: "The fleet has gone home.",
                 4: "The fleet can be seen in the sky."}.get(self.fleet)
         if self.fleet == 0:
+            self.outcome = "fallen"
             self.ending = "Terminus has fallen. The fleet landed before anyone stopped it."
         elif self.fleet == FLEET_HOME:
+            self.outcome = "free"
             self.ending = "Terminus is free. The fleet went home without a shot."
         if news:
             self.record("event", "world", news, cause="fleet")
@@ -382,7 +394,7 @@ class World:
     async def write_history(self):
         """Haiku writes the Encyclopedia Galactica's entry about this run, from what really happened."""
         self.busy = "The Encyclopedia Galactica"
-        prompt = "\n".join(f"Turn {e['turn']}: {e['text']}" for e in self.story)
+        prompt = "\n".join(f"Turn {e['turn']}: {e['text']}" for e in self.story if e["kind"] != "think")
         system = ("You write one entry of the Encyclopedia Galactica, centuries after these events on Terminus. "
                   "Write at most 90 words of plain text in a grand, dry, scholarly voice, with no title. Say how "
                   "it ended and which choices led there. Use only the events given, in their true order, and claim "
@@ -408,6 +420,7 @@ class World:
         self.record("decide", "Plan", f"The Plan expects {name} to {answer.choice} "
                     f"({answer.probabilities[answer.choice]:.0%}).", about=name, model=PLAN_MODEL,
                     question=question, probabilities=answer.probabilities, escalated=False)
+        self.forecast = {"who": name, "action": answer.choice, "chance": answer.probabilities[answer.choice]}
         return answer.probabilities
 
     def compare(self, name, odds, did):
@@ -517,12 +530,13 @@ class World:
         self.log.close()
 
     def snapshot(self):
-        return {"turn": self.turn, "power": self.power, "places": dict(self.places),
+        return {"run": self.log_path.name, "outcome": self.outcome, "forecast": self.forecast,
+                "turn": self.turn, "power": self.power, "places": dict(self.places),
                 "fleet": self.fleet_text(), "distance": self.fleet, "order": self.order,
                 "seen": {name: items[-12:] for name, items in self.seen.items()}, "busy": self.busy, "ending": self.ending,
-                "epilogue": self.epilogue, "vault": self.vault, "vault_open": self.turn == VAULT_TURN,
-                "story": self.story[-60:],
-                "plan": self.plan[-12:],
+                "epilogue": self.epilogue, "vault": self.vault,
+                "story": self.story[-200:],
+                "plan": self.plan[-24:],
                 "predictions": len(self.plan), "surprises": sum(p["surprised"] for p in self.plan),
                 "minds": {name: dict(mind) for name, mind in self.minds.items()}}
 
@@ -538,8 +552,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/":
-            self.reply(200, (HERE / "terminus.html").read_bytes(), "text/html")
+        if self.path in PAGES:
+            name, kind = PAGES[self.path]
+            self.reply(200, (HERE / name).read_bytes(), kind)
         elif self.path == "/state":
             self.reply(200, json.dumps(self.world.snapshot()).encode())
         else:

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminus</title>
+<style>
+:root{--ink:#07121b;--panel:#0c1d2af2;--line:#33566a;--text:#f0f3ec;--soft:#a9c0c8;--gold:#ffc85a;--teal:#5cd3cb;--red:#ff7d63;--violet:#c3a2ff;
+ --display:Futura,"Century Gothic","Avenir Next",sans-serif;--body:"Avenir Next",Avenir,"Segoe UI",sans-serif;--book:"Iowan Old Style",Palatino,Georgia,serif}
+*{box-sizing:border-box;scrollbar-color:var(--line) transparent}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--text);font:16px/1.5 var(--body)}
+h1,h2,h3,p{margin:0}h1,h2,h3{font-family:var(--display);font-weight:600;line-height:1.15}
+#scene{position:fixed;inset:0;width:100%;height:100%}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:6px;padding:9px 16px}
+button:hover:not(:disabled){border-color:var(--gold)}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+button.main{background:var(--gold);color:#241800;border-color:var(--gold);font-weight:600}
+#hud{position:fixed;inset:0 0 auto;display:flex;gap:26px;align-items:center;padding:14px 22px 34px;background:linear-gradient(#040b12d9,#040b1200)}
+#hud h1{font-size:22px}#hud .stat{font-weight:600;white-space:nowrap}#hud .stat span{color:var(--soft);font-weight:400;margin-right:6px}
+#power-state{color:var(--gold)}.off #power-state{color:var(--red)}
+#track{flex:1;max-width:430px;min-width:150px;display:flex;align-items:center;gap:12px;font-weight:600;white-space:nowrap}
+#rail{position:relative;flex:1;height:3px;background:var(--line);min-width:60px}#rail i{position:absolute;top:-7px;width:0;height:0;border:8px solid transparent;border-right:15px solid var(--red);border-left:0;transform:translateX(-50%);transition:left 1.6s}#rail.withdraw i{transform:translateX(-50%) scaleX(-1);border-right-color:var(--teal)}
+#hud .buttons{margin-left:auto;display:flex;gap:8px}#hud button{background:#0c1d2ab0;padding:6px 14px}
+.bars{position:fixed;left:0;right:0;height:0;background:#000;transition:height .8s;pointer-events:none}.bars.top{top:0}.bars.low{bottom:0}.cinema .bars{height:8vh}.cinema .bars.low{height:21vh}.cinema #hud,.cinema #dock{opacity:0;pointer-events:none}#hud,#dock{transition:opacity .5s}
+#caption{position:fixed;left:50%;bottom:10.5vh;transform:translate(-50%,50%);width:min(900px,88vw);text-align:center;font:italic 27px/1.3 var(--book);text-shadow:0 2px 18px #000,0 0 4px #000;text-wrap:balance;opacity:0;transition:opacity .6s;pointer-events:none}#caption.show{opacity:1}
+#toast{position:fixed;left:22px;top:76px;display:grid;gap:8px;width:min(340px,60vw);pointer-events:none}#toast p{background:var(--panel);padding:9px 14px;border-radius:6px;font-size:15px;animation:enter .35s}#toast p.no{color:var(--red)}#toast p.mule{color:var(--violet)}@keyframes enter{from{transform:translateX(-30px);opacity:0}}
+#surprise{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;background:radial-gradient(#ff4b2e00 40%,#ff3a1c70);text-align:center}#surprise div{background:#1a0806e8;padding:20px 34px;border-radius:8px;animation:jolt .5s}#surprise h2{font-size:30px;color:var(--red)}#surprise p{font-size:18px}@keyframes jolt{0%{transform:scale(1.25) skewX(-9deg);opacity:0}45%{transform:scale(.97) skewX(4deg)}}
+#talk{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);width:min(900px,calc(100vw - 32px));display:flex;gap:20px;align-items:flex-start;background:var(--panel);border-radius:12px;padding:18px 24px 18px 18px;cursor:pointer;text-align:left}
+#talk canvas{width:116px;height:116px;border-radius:8px;background:linear-gradient(#25485a,#102533);flex:none}#talk h2{font-size:20px;color:var(--gold)}#talk h2 small{font:400 15px var(--body);color:var(--soft);margin-left:8px}
+#talk p{font-size:19px;line-height:1.45;min-height:3.6em;max-height:30vh;overflow:auto}#talk.thought{background:#172046f2}#talk.thought p{font:italic 20px/1.45 var(--book)}#talk.thought h2{color:var(--violet)}#more{position:absolute;right:18px;bottom:8px;font-size:13px;color:var(--soft)}
+#dock{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(900px,calc(100vw - 32px));background:var(--panel);border-radius:12px;padding:16px 20px}
+#moves{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}#moves button{text-align:left;padding:12px 16px;border-radius:8px;background:#13293a}#moves b{display:block;font:600 19px var(--display)}#moves span{color:var(--soft);font-size:14px;line-height:1.35;display:block}#go-whisper b{color:var(--violet)}#power b{color:var(--gold)}#wait b{color:var(--teal)}
+#status{display:flex;justify-content:space-between;gap:16px;margin-bottom:10px;min-height:1.5em}#status .bad{color:var(--red)}#forecast{color:var(--soft)}
+#compose{display:grid;gap:12px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row label{display:flex;align-items:center;gap:10px;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:4px 16px 4px 4px;font-weight:600}.row label canvas{width:46px;height:46px;border-radius:6px;background:#1c3a4b}.row label:has(:checked){border-color:var(--violet);background:#2a2350}.row input[type=radio]{position:absolute;opacity:0}.row label:has(:focus-visible){outline:3px solid var(--teal)}
+#text{flex:1 1 260px;background:#07121b;border:1px solid var(--line);border-radius:6px;padding:10px 14px}#text::placeholder{color:var(--soft)}#ideas button{font-size:14px;padding:5px 12px;text-align:left}
+#journal{position:fixed;inset:0 0 0 auto;width:min(480px,100vw);background:#0a1925fa;padding:20px 24px;overflow:auto;transform:translateX(100%);visibility:hidden;transition:transform .35s,visibility .35s;overflow-wrap:anywhere}#journal.open{transform:none;visibility:visible}
+#journal header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}#pages{display:flex;gap:6px;margin-bottom:16px}#pages button,#who button{padding:5px 12px;font-size:15px}[aria-pressed=true]{background:var(--teal);color:#04201f;border-color:var(--teal);font-weight:600}
+#who{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}#page h3{font-size:18px;margin:16px 0 6px}#page p{margin-bottom:8px}#page .soft{color:var(--soft)}#page .gold{color:var(--gold)}#page .think{color:var(--violet);font-style:italic}#page .person{color:var(--gold)}#page .refused{color:var(--red)}pre{white-space:pre-wrap;font-size:13px;background:#07121b;padding:12px;border-radius:6px}
+.guess{display:grid;grid-template-columns:120px 1fr 46px;gap:10px;align-items:center;margin-bottom:7px;font-size:14px}.guess i{height:12px;background:var(--teal);border-radius:2px;min-width:2px}.guess.surprised i{background:var(--red)}.guess.surprised{color:var(--red)}
+.screen{position:fixed;inset:0;overflow:auto;display:grid;align-items:center;background:linear-gradient(90deg,#040b12f0,#040b1299 55%,#040b1200);padding:5vh 6vw}.screen>div{max-width:640px}.screen h2{font-size:clamp(46px,8vw,92px);margin-bottom:14px}.screen p{font:20px/1.5 var(--book);margin-bottom:14px}
+#goals{display:grid;gap:8px;margin:22px 0}#goals button{text-align:left;background:#0c1d2ad0;padding:11px 18px}#goals b{font:600 18px var(--display);display:block}#goals span{color:var(--soft);font-size:15px}#goals [aria-pressed=true]{background:#3a2c0b;color:var(--text);border-color:var(--gold)}#goals [aria-pressed=true] b{color:var(--gold)}
+#end h2{font-size:clamp(38px,6vw,68px)}#history{border-left:3px solid var(--gold);padding-left:18px;font-style:italic}#result{color:var(--gold)}
+@media(max-width:820px){#hud{flex-wrap:wrap;gap:6px 16px}#talk canvas{width:76px;height:76px}#talk p{font-size:17px}#moves span{display:none}#caption{font-size:20px}#toast{top:130px}#rail{display:none}#track{flex:none;min-width:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="scene" role="img" aria-label="The town of Terminus: city hall, the plaza and the spaceport"></canvas>
+<div class="bars top"></div><div class="bars low"></div>
+<header id="hud"><h1>Terminus</h1><div class="stat"><span>Turn</span><b id="turn">0</b></div><div class="stat"><span>Power</span><b id="power-state">on</b></div>
+<div id="track"><span id="fleet-state"></span><div id="rail"><i></i></div></div><div class="stat"><span>Plan surprised</span><b id="score">0</b></div>
+<div class="buttons"><button id="sound">Sound on</button><button id="open-journal">Journal</button></div></header>
+<p id="caption" role="status"></p><div id="toast" role="status"></div>
+<div id="surprise" hidden><div><h2>The Plan did not foresee this</h2><p></p></div></div>
+<section id="dock"><div id="status"><span id="note" role="status"></span><span id="forecast"></span></div>
+<div id="moves"><button id="go-whisper"><b>Whisper</b><span>Put words in one person's ear, true or false</span></button><button id="power"><b>Cut the power</b><span id="power-help"></span></button><button id="wait"><b>Watch</b><span>Do nothing and see what they do</span></button></div><button class="main" id="again" hidden>New game</button>
+<form id="compose" hidden><div class="row"><label><input type="radio" name="to" value="Hardin" checked><canvas width="92" height="92"></canvas>Hardin</label><label><input type="radio" name="to" value="Rodric"><canvas width="92" height="92"></canvas>Rodric</label><button type="button" id="back">Back</button></div>
+<div class="row"><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="Whisper something, true or false"><button class="main">Whisper</button></div><div class="row" id="ideas"></div></form></section>
+<section id="talk" hidden><canvas width="232" height="232"></canvas><div><h2></h2><p></p></div><span id="more">Space or click: next. Esc: skip the turn</span></section>
+<aside id="journal" aria-label="Journal"><header><h2>Journal</h2><button id="close-journal">Close</button></header><div id="pages"></div><div id="page"></div></aside>
+<section class="screen" id="intro" hidden><div><h2>Terminus</h2><p>The Empire is dying. At the edge of the galaxy, one small town guards the last knowledge of atomic power. It has no army.</p>
+<p>A war fleet from Anacreon lands in eight turns. Its envoy, Rodric, wants surrender. Mayor Hardin wants a way out. Both are hiding something.</p>
+<p>Long ago, Hari Seldon wrote a Plan that predicts what people will do. It never predicted you. You are the Mule.</p><div id="goals"></div><button class="main" id="begin">Begin</button></div></section>
+<section class="screen" id="end" hidden><div><h2></h2><p id="how"></p><p id="history"></p><p id="result"></p><div class="row"><button class="main" id="new">New game</button><button id="stay">Look at the town</button></div></div></section>
+<script src="/scene.js"></script><script src="/sound.js"></script><script src="/game.js"></script>
+</body></html>
