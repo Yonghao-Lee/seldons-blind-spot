@@ -385,7 +385,7 @@ class World:
 
     def snapshot(self):
         return {"turn": self.turn, "power": self.power, "places": dict(self.places),
-                "fleet": self.fleet_text(), "busy": self.busy, "ending": self.ending,
+                "fleet": self.fleet_text(), "distance": self.fleet, "busy": self.busy, "ending": self.ending,
                 "story": self.story[-60:],
                 "plan": self.plan[-12:],
                 "predictions": len(self.plan), "surprises": sum(p["surprised"] for p in self.plan),

@@ -8,11 +8,19 @@ h1,h2{font-family:Futura,"Century Gothic","Avenir Next",sans-serif;font-weight:6
 h1{font-size:30px}h2{font-size:18px;margin-bottom:8px}
 header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin-bottom:14px}
 #busy{color:#a83019;font-weight:600}
-#map{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
-.place{background:#edf2ef;border-radius:6px;padding:14px;min-height:130px;transition:background .5s}
-.off .place{background:#93a5a4}
-.who{display:block;width:fit-content;margin-top:6px;padding:2px 12px;border-radius:14px;color:#fff;background:#4c6165}
-.who.Hardin{background:#1d6b70;font-weight:600}.who.Rodric{background:#a83019;font-weight:600}
+#scene{display:block;width:100%;height:auto;border-radius:8px;margin-bottom:16px}
+#sky{fill:#a9cdd0;transition:fill 1s}.off #sky{fill:#1b2f3d}
+#stars{opacity:0;transition:opacity 1s}.off #stars{opacity:1}
+#hills{fill:#7fa8a5;transition:fill 1s}.off #hills{fill:#16303a}
+#ground{fill:#c9b78c;transition:fill 1s}.off #ground{fill:#4d5350}
+.wall{fill:#f1efe4;transition:fill 1s}.off .wall{fill:#71807f}
+.roof{fill:#1d6b70}.metal{fill:#5b7376}
+.lit{fill:#f0b429;transition:fill .6s}.off .lit{fill:#22343b}
+#fleet{fill:#a83019;transition:transform 1.5s}.off #fleet{fill:#e8674d}
+.figure{transition:transform 1s}
+.figure rect{fill:#15262a}.figure text{fill:#fff;font-size:14px;font-weight:600}
+.sign{font-size:17px;font-weight:600;fill:#15262a}.off .sign{fill:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 select{font:inherit;padding:9px;border-radius:4px;border:1px solid #4c6165;background:#fff;color:#15262a}
 form{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px}
 input{flex:1 1 240px}
@@ -33,9 +41,18 @@ pre{white-space:pre-wrap;font-size:13px}
 </style></head><body>
 <header><h1>Terminus</h1><span id="status"></span><span id="busy" role="status"></span></header>
 <p id="ending" role="status" hidden></p>
-<div id="map"></div>
+<svg id="scene" viewBox="0 0 1060 390" role="img" aria-label="The town of Terminus">
+<rect id="sky" width="1060" height="390"/><g id="stars" fill="#fff"><circle cx="40" cy="15" r="1"/><circle cx="213" cy="82" r="2"/><circle cx="386" cy="149" r="1"/><circle cx="559" cy="46" r="2"/><circle cx="732" cy="113" r="1"/><circle cx="905" cy="10" r="2"/><circle cx="18" cy="77" r="1"/><circle cx="191" cy="144" r="2"/><circle cx="364" cy="41" r="1"/><circle cx="537" cy="108" r="2"/><circle cx="710" cy="5" r="1"/><circle cx="883" cy="72" r="2"/><circle cx="1056" cy="139" r="1"/><circle cx="169" cy="36" r="2"/><circle cx="342" cy="103" r="1"/><circle cx="515" cy="0" r="2"/><circle cx="688" cy="67" r="1"/><circle cx="861" cy="134" r="2"/><circle cx="1034" cy="31" r="1"/><circle cx="147" cy="98" r="2"/><circle cx="320" cy="165" r="1"/><circle cx="493" cy="62" r="2"/><circle cx="666" cy="129" r="1"/><circle cx="839" cy="26" r="2"/><circle cx="1012" cy="93" r="1"/><circle cx="125" cy="160" r="2"/></g>
+<path id="hills" d="M0 235Q150 165 320 220T640 200T900 215T1060 190V390H0z"/>
+<path id="ground" d="M0 262Q530 236 1060 262V390H0z"/>
+<g id="fleet"><path id="ship" d="M0 0L46-9 60-3 60 6 44 9z"/><path d="M36-26L70-33 80-28 80-22 68-19z"/><path d="M36 26L70 19 80 24 80 30 68 33z"/></g>
+<g><path class="roof" d="M105 175a65 55 0 0 1 130 0z"/><rect class="roof" x="167" y="98" width="6" height="26"/><rect class="wall" x="80" y="175" width="180" height="90"/><rect class="lit" x="98" y="195" width="12" height="18"/><rect class="lit" x="126" y="195" width="12" height="18"/><rect class="lit" x="202" y="195" width="12" height="18"/><rect class="lit" x="230" y="195" width="12" height="18"/><path class="metal" d="M157 265v-38a13 13 0 0 1 26 0v38z"/></g>
+<g><rect class="wall" x="517" y="140" width="26" height="125"/><path class="roof" d="M510 142l20-32 20 32z"/><circle class="lit" cx="530" cy="162" r="9"/><ellipse class="metal" cx="530" cy="267" rx="62" ry="9"/></g>
+<g><rect class="wall" x="800" y="205" width="110" height="60"/><rect class="lit" x="814" y="222" width="12" height="18"/><rect class="lit" x="840" y="222" width="12" height="18"/><rect class="lit" x="866" y="222" width="12" height="18"/><rect class="wall" x="918" y="130" width="20" height="135"/><rect class="roof" x="903" y="112" width="50" height="22"/><rect class="lit" x="909" y="117" width="9" height="11"/><rect class="lit" x="924" y="117" width="9" height="11"/><rect class="lit" x="939" y="117" width="9" height="11"/><path class="metal" d="M990 265v-85q0-32 14-48q14 16 14 48v85zM980 265l10-32v32zM1028 265l-10-32v32z"/></g>
+<g text-anchor="middle"><text class="sign" x="170" y="292">City hall</text><text class="sign" x="530" y="299">Plaza</text><text class="sign" x="890" y="292">Spaceport</text></g>
+<g id="people"></g></svg>
 <form id="form"><select id="to" aria-label="Whisper to"><option>Hardin</option><option>Rodric</option></select><input id="text" maxlength="300" autocomplete="off" aria-label="Your whisper" placeholder="You are the Mule. Whisper something">
-<button>Whisper</button><button type="button" id="power">Switch the power</button><button type="button" id="wait">Just watch</button></form>
+<button title="Send your words to the person chosen on the left">Whisper</button><button type="button" id="power" title="Turn the town's power on or off. With no power, the fleet cannot be signalled">Switch the power</button><button type="button" id="wait" title="Do nothing this turn and see what they do">Just watch</button></form>
 <p id="error" role="alert"></p>
 <section id="planbox"><h2>Seldon's Plan</h2><p id="plantext"></p><div id="plan"></div></section>
 <div class="cols"><section><h2>What has happened</h2><div id="story"></div></section>
@@ -46,6 +63,10 @@ function el(tag,text,cls=""){const e=document.createElement(tag);e.textContent=t
 for(const n of ["Hardin","Rodric"]){const d=el("details",""),pre=el("pre","");d.append(el("summary","What they were told, and the cost"),pre);
  $(n).append(el("h2","Inside "+n+"'s mind"),el("p","","thinking"),el("p","","feeling"),d)}
 function lock(on){document.querySelectorAll("button").forEach(b=>b.disabled=on)}
+const SPOT={"city hall":170,plaza:530,spaceport:890},COLOUR={Hardin:"#1d6b70",Rodric:"#a83019",Pirenne:"#8a6410",Mallow:"#54477a"},figures={};
+for(const n in COLOUR){const g=document.createElementNS("http://www.w3.org/2000/svg","g");g.setAttribute("class","figure");
+ g.innerHTML=`<circle cy="-32" r="9" fill="${COLOUR[n]}"/><path d="M-13 0q0-22 13-22t13 22z" fill="${COLOUR[n]}"/><rect x="-33" y="4" width="66" height="21" rx="4"/><text y="19" text-anchor="middle">${n}</text>`;
+ $("people").append(g);figures[n]=g}
 let sending=false;
 async function refresh(){
  let s;try{s=await(await fetch("/state")).json()}catch{$("busy").textContent="The world has stopped.";return}
@@ -53,8 +74,10 @@ async function refresh(){
  $("busy").textContent=s.busy?s.busy+" is thinking…":"";const over=!!s.ending&&!s.busy;lock(sending||!!s.busy||over);
  $("ending").hidden=!over;$("ending").textContent=`${s.ending} The Plan was surprised ${s.surprises} times in ${s.predictions} predictions.`;
  document.body.classList.toggle("off",!s.power);
- $("map").replaceChildren(...["city hall","plaza","spaceport"].map(p=>{const d=el("div","","place");d.append(el("h2",p[0].toUpperCase()+p.slice(1)));
-  for(const n in s.places)if(s.places[n]===p)d.append(el("span",n,"who "+n));return d}));
+ for(const p in SPOT){const here=Object.keys(figures).filter(n=>s.places[n]===p);
+  here.forEach((n,i)=>figures[n].style.transform=`translate(${SPOT[p]+(i-(here.length-1)/2)*78}px,355px)`)}
+ $("fleet").style.transform=`translate(${s.distance===0?700:300+s.distance*58}px,${s.distance===0?215:150-s.distance*10}px)`;
+ $("fleet").style.opacity=s.distance>=12?0:1;
  $("story").replaceChildren(...[...s.story].reverse().map(e=>el("p",`${e.turn}. ${e.text}`,e.kind)));
  $("plantext").textContent=s.plan.length?"The chance the Plan gave to what each one really did. Red means it did not see it coming.":"Before each move, the Plan predicts it. Try to make it wrong.";
  $("plan").replaceChildren(...s.plan.map(p=>{const e=el("span",`${p.turn}. ${p.who}: ${p.did.replace("_"," ")}, ${Math.round(p.chance*100)}%`,p.surprised?"surprised":"");e.title="Expected: "+p.expected.replace("_"," ");return e}));
